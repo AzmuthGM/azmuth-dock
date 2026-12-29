@@ -29,6 +29,22 @@ pub(super) fn weeks(st: &State, full: bool) -> usize {
     let start = first.week_start(st.cfg.general.week_starts_monday);
     ((first.days() - start.days()) as usize + first.month_len() as usize).div_ceil(7)
 }
+pub(super) fn week_row_height(st: &State) -> f32 {
+    if st.cfg.general.vietnamese_lunar {
+        46.0
+    } else {
+        40.0
+    }
+}
+
+pub(super) fn lunar_bar_height(st: &State) -> f32 {
+    if st.cfg.general.vietnamese_lunar {
+        24.0
+    } else {
+        0.0
+    }
+}
+
 pub(super) fn agenda_height(st: &State) -> f32 {
     let n = st.agenda(st.day).len();
     if n == 0 {
@@ -51,7 +67,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
         y += 36.0 + 10.0 + LIST + 10.0;
     }
     if h.calendar {
-        y += 34.0 + 22.0 + weeks(st, st.month) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
+        y += 34.0 + 22.0 + weeks(st, st.month) as f32 * week_row_height(st) + lunar_bar_height(st) + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
     }
     (W, y.min(ctx.h - 24.0))
 }
@@ -400,11 +416,13 @@ pub(super) fn calendar(ui: &mut Ui, mut a: Rect, full: bool) {
     for (i, r) in names.into_iter().enumerate() {
         ui.center(weekday_short(first.add(i as i64).weekday()).trim_end_matches('.'), r, 11.5, 400, c.faint);
     }
+    let lunar = st.cfg.general.vietnamese_lunar;
+    let row_h = week_row_height(st);
     for week in 0..weeks(st, full) {
-        for (i, r) in a.cut_top(40.0).inset(0.0, 1.0).columns(7, 4.0).into_iter().enumerate() {
+        for (i, r) in a.cut_top(row_h).inset(0.0, 1.0).columns(7, 4.0).into_iter().enumerate() {
             let d = first.add((week * 7 + i) as i64);
             let on = d == st.day;
-            let q = r.center(36.0, 36.0);
+            let q = if lunar { r.center(r.w.min(40.0), 42.0) } else { r.center(36.0, 36.0) };
             if on {
                 ui.p.fill(q, 12.0, c.accent);
             } else if d == today {
@@ -417,13 +435,34 @@ pub(super) fn calendar(ui: &mut Ui, mut a: Rect, full: bool) {
             } else {
                 c.text
             };
-            ui.center(&d.d.to_string(), rect(q.x, q.y - 1.0, q.w, q.h - 4.0), 13.5, 600, col);
+            let label = if lunar {
+                let ld = smooth_core::lunar::from_solar(d);
+                let lc = if on {
+                    c.on_accent.alpha(0.85)
+                } else if full && d.m != st.day.m {
+                    c.faint
+                } else if ld.is_special() {
+                    c.accent
+                } else {
+                    c.dim
+                };
+                ui.center(&d.d.to_string(), rect(q.x, q.y + 3.0, q.w, 16.0), 13.0, 600, col);
+                ui.center(&ld.cell_label(), rect(q.x, q.y + 19.0, q.w, 13.0), 9.5, if ld.is_special() { 600 } else { 400 }, lc);
+                format!("{} · {}", long_date(d), ld.full_label())
+            } else {
+                ui.center(&d.d.to_string(), rect(q.x, q.y - 1.0, q.w, q.h - 4.0), 13.5, 600, col);
+                long_date(d)
+            };
             for k in 0..st.agenda(d).len().min(3) {
                 let n = st.agenda(d).len().min(3) as f32;
-                ui.p.circle(q.cx() + (k as f32 - (n - 1.0) / 2.0) * 5.0, q.bottom() - 6.5, 1.7, if on { c.on_accent } else { c.accent });
+                ui.p.circle(q.cx() + (k as f32 - (n - 1.0) / 2.0) * 5.0, q.bottom() - if lunar { 4.5 } else { 6.5 }, 1.7, if on { c.on_accent } else { c.accent });
             }
-            ui.spot(q, &long_date(d), 12.0, Act::Day(d)).role = Role::Radio(on);
+            ui.spot(q, &label, 12.0, Act::Day(d)).role = Role::Radio(on);
         }
+    }
+    if lunar {
+        let sel = smooth_core::lunar::from_solar(st.day);
+        ui.text(&sel.full_label(), a.cut_top(lunar_bar_height(st)).inset(4.0, 0.0), 12.0, if sel.is_special() { 600 } else { 400 }, if sel.is_special() { c.accent } else { c.dim });
     }
     a.cut_top(8.0);
     let list = st.agenda(st.day);

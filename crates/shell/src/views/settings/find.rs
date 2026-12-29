@@ -78,6 +78,7 @@ fn results(query: &str) -> Vec<(Page, &'static str, Option<Island>)> {
         (Look, "Compare full presets", "so sánh mẫu giao diện màn hình preset preview"),
         (Context, "Automatic appearance", "quy tắc pin thay đổi giao diện ban đêm"),
         (General, "Language", "ngôn ngữ tiếng việt"),
+        (General, "Vietnamese lunar calendar", "lịch âm âm lịch can chi lunar"),
         (General, "Start with Windows", "khởi động cùng windows tự chạy startup autostart"),
         (Keys, "Alt+Tab", "alt tab đóng cửa sổ chuyển cửa sổ switcher close"),
         (Ai, "Panel layout", "giao diện hạn mức ai quota layout vòng tròn biểu đồ thu gọn"),

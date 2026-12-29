@@ -1,5 +1,12 @@
 # Changes
 
+## 1.2.0 — Vietnamese lunar calendar
+
+- Adds the offline Vietnamese lunar calendar (UTC+7) to Home and the clock calendar. Lunar dates, leap months and Can Chi are shown alongside Gregorian dates.
+- Turn it on or off in Settings > General > Vietnamese lunar calendar.
+
+[Portable EXE](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.2.0/azmuth-dock.exe) · [Windows MSI](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.2.0/Azmuth-Dock-1.2.0-x64.msi)
+
 ## 1.1.0 — Start folders, Taskbar controls and resource monitoring
 
 [Portable EXE](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.1.0/azmuth-dock.exe)

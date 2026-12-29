@@ -6,7 +6,7 @@ use smooth_core::i18n::{long_date, tr};
 use std::rc::Rc;
 
 fn calendar_height(st: &State) -> f32 {
-    112.0 + home::weeks(st, st.calendar_month) as f32 * 40.0 + home::agenda_height(st)
+    112.0 + home::weeks(st, st.calendar_month) as f32 * home::week_row_height(st) + home::lunar_bar_height(st) + home::agenda_height(st)
 }
 
 fn total(st: &State) -> f32 {

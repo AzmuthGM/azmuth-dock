@@ -215,6 +215,7 @@ pub struct General {
     pub clips_key: bool,
     pub clock: Clock,
     pub week_starts_monday: bool,
+    pub vietnamese_lunar: bool,
     pub welcomed: bool,
     /// Ask GitHub for new versions.
     pub updates: bool,
@@ -1060,6 +1061,7 @@ impl Default for General {
             clips_key: true,
             clock: Clock::Auto,
             week_starts_monday: true,
+            vietnamese_lunar: true,
             welcomed: false,
             updates: true,
         }
