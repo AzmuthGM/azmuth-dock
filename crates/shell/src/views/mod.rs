@@ -74,6 +74,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Menu(Menu::Uninstall(id)) => menu::question(st, id),
         What::Menu(_) => tr("Menu").into(),
         What::Tip(t) => t.clone(),
+        What::Volume => tr("Volume").into(),
         What::Island(i) | What::Widget(i) | What::ResourceDetail(i) => settings::island_name(*i).into(),
     }
 }
@@ -114,6 +115,7 @@ pub fn topics(st: &State, w: &What) -> u32 {
         What::Menu(Menu::MediaSources) => VIEW | PLAYERS | MEDIA | APPS,
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
+        What::Volume => topic::SOUND | topic::VIEW,
         What::Settings(Page::Look) if st.editor.tab == crate::editor::Tab::Presets && st.editor.compare.is_some() && !settings::find::active(st) => {
             VIEW | EDIT | ICONS | UPDATE | APPS | MEDIA | NET | POWER | LIMITS | TRAY | KEYBOARD | PRIVACY | WEATHER | AGENDA
         }
@@ -200,6 +202,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Widget(_) | What::ResourceDetail(_) | What::Weather | What::Windows(_) => widgets::size(st, ctx, w),
         What::Carried(_) => widgets::PREVIEW,
         What::Menu(m) => menu::size(st, sh, ctx, m),
+        What::Volume => bar::VOLUME_HUD,
         What::Tip(t) => {
             let width = sh.measure(t, 12.5, 400, None).0.ceil().min(420.0).min((ctx.w - 48.0).max(1.0));
             if t.contains('\n') {
@@ -234,6 +237,7 @@ pub fn radius(st: &State, monitor: isize, w: &What, h: f32) -> f32 {
         What::Menu(_) => 18.0,
         What::Carried(_) => 15.0,
         What::Tip(_) => 11.0,
+        What::Volume => (h / 2.0).min(20.0),
         What::Widget(_) | What::ResourceDetail(_) | What::Weather | What::Windows(_) => 24.0,
         _ => 28.0,
     }
@@ -256,6 +260,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Quick(q) => quick::draw(ui, *q),
         What::Widget(_) | What::ResourceDetail(_) | What::Weather | What::Windows(_) | What::Carried(_) => widgets::draw(ui, w),
         What::Menu(m) => menu::draw(ui, m),
+        What::Volume => bar::volume_hud(ui),
         What::Tip(t) => {
             let mut a = ui.p.area();
             if t.contains('\n') {

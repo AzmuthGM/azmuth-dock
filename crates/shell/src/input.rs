@@ -467,12 +467,16 @@ impl App {
     }
     fn hide_tip(&mut self) {
         self.cancel(Tick::Tip);
-        if self.shown.tip.take().is_some() {
+        if matches!(self.shown.tip.as_ref().map(|p| &p.what), Some(What::Tip(_))) {
+            self.shown.tip = None;
             self.dirty |= topic::VIEW;
         }
     }
     /// The pointer has rested on something long enough.
     pub fn show_tip(&mut self) {
+        if matches!(self.shown.tip.as_ref().map(|p| &p.what), Some(What::Volume)) {
+            return;
+        }
         let Some((win, slot, Some(place))) = self.hover else { return };
         let Some(n) = self.index(win) else { return };
         if !matches!(self.grab, Grab::None) || self.shown.menu.is_some() {
@@ -673,7 +677,12 @@ impl App {
                         Act::App(id) => self.act(Act::NewWindow(id), at),
                         Act::Window(w) | Act::CloseWindow(w) => self.act(Act::CloseWindow(w), at),
                         Act::Tray(i) => self.tray_icon(i, at, smooth_platform::tray::Click::Middle),
-                        _ if matches!(spot.alt, Act::Open(What::Menu(Menu::Volume))) => self.act(Act::Mute, at),
+                        _ if matches!(spot.alt, Act::Open(What::Menu(Menu::Volume))) => {
+                            self.act(Act::Mute, at);
+                            if slot == Slot::Bar(Island::Status) {
+                                self.volume_shown_at(Some((monitor, from)));
+                            }
+                        }
                         _ => {}
                     },
                 }
@@ -1002,7 +1011,13 @@ impl App {
             let steps = self.turned / 120;
             if steps != 0 {
                 self.turned -= steps * 120;
-                self.volume(steps);
+                let anchor = if slot == Slot::Bar(Island::Status) {
+                    let screen = &self.screens[n];
+                    place.and_then(|p| screen.spot(slot, p)).map(|(_, r)| r).or_else(|| screen.island(Island::Status)).map(|r| (screen.m.id, r))
+                } else {
+                    None
+                };
+                self.change_volume(steps, anchor);
             }
             return;
         }
@@ -1026,19 +1041,44 @@ impl App {
     }
     /// Louder or quieter, and show how much.
     pub fn volume(&mut self, steps: i32) {
+        self.change_volume(steps, None);
+    }
+
+    fn change_volume(&mut self, steps: i32, anchor: Option<(isize, Rect)>) {
         let _ = self.to.audio.send(audio::Cmd::Step(steps));
         self.st.sound.volume = (self.st.sound.volume + steps as f32 / 100.0).clamp(0.0, 1.0);
         if steps > 0 {
             self.st.sound.muted = false;
         }
-        self.volume_shown();
+        self.volume_shown_at(anchor);
     }
     fn volume_shown(&mut self) {
+        self.volume_shown_at(None);
+    }
+    fn volume_shown_at(&mut self, anchor: Option<(isize, Rect)>) {
+        self.clear_volume_hud();
         self.dirty |= topic::SOUND;
         let tile = &self.st.cfg.bar.home_tile;
         if tile.popups_enabled() {
             self.st.volume_until = Some(Instant::now() + Duration::from_millis(tile.volume_ms.into()));
             self.dirty |= topic::PILL;
+            if let Some((monitor, from)) = anchor {
+                self.st.volume_floating = true;
+                self.cancel(Tick::Tip);
+                self.shown.tip = Some(Panel { what: What::Volume, monitor, from });
+                self.dirty |= topic::VIEW;
+            }
+        }
+    }
+
+    pub(crate) fn clear_volume_hud(&mut self) {
+        if self.st.volume_floating {
+            self.st.volume_floating = false;
+            self.st.volume_until = None;
+            if matches!(self.shown.tip.as_ref().map(|p| &p.what), Some(What::Volume)) {
+                self.shown.tip = None;
+            }
+            self.dirty |= topic::VIEW | topic::PILL;
         }
     }
 

@@ -47,6 +47,7 @@ pub enum What {
     Carried(isize),
     Menu(Menu),
     Tip(String),
+    Volume,
     Settings(Page),
     Welcome(u8),
 }
@@ -500,6 +501,7 @@ pub struct State {
     pub code: Option<Code>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
+    pub volume_floating: bool,
     pub tray: Vec<os::tray::Icon>,
     pub tray_alerts: HashMap<String, Instant>,
 
@@ -611,6 +613,7 @@ impl State {
             code: None,
             shot: None,
             volume_until: None,
+            volume_floating: false,
             tray: vec![],
             tray_alerts: HashMap::new(),
             weather: None,
@@ -947,7 +950,7 @@ impl State {
             return None;
         }
         let now = Instant::now();
-        if self.volume_until.is_some_and(|t| t > now) {
+        if !self.volume_floating && self.volume_until.is_some_and(|t| t > now) {
             return Some(Pill::Volume);
         }
         if self.cfg.context.presentation {
@@ -1067,6 +1070,9 @@ mod tests {
             assert!(!st.home_popup());
             st.cfg.bar.home_tile.toggle_popups();
             assert_eq!(st.pill(), Pill::Volume);
+            st.volume_floating = true;
+            assert_ne!(st.pill(), Pill::Volume);
+            st.volume_floating = false;
             assert_eq!(st.home_popup(), !in_row);
             st.volume_until = None;
             assert_eq!(st.pill(), Pill::Shot);

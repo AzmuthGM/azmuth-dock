@@ -640,6 +640,10 @@ impl App {
             }
             Tick::Pill => {
                 let now = Instant::now();
+                if self.st.volume_until.is_some_and(|t| t <= now) {
+                    self.clear_volume_hud();
+                    self.st.volume_until = None;
+                }
                 if self.st.toast.as_ref().is_some_and(|t| t.until <= now) {
                     self.st.toast = None;
                 }
@@ -1882,6 +1886,7 @@ impl App {
         let was = std::mem::take(&mut self.soft);
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
         self.passing = None;
+        self.clear_volume_hud();
         self.shown.tip = None;
         self.st.monitor = monitor;
         self.focus = None;
@@ -1909,6 +1914,7 @@ impl App {
     /// Open by pointing: no keyboard, and it leaves with the pointer.
     pub fn open_soft(&mut self, what: What, monitor: isize, from: Rect) {
         self.shown.panel = Some(Panel { what, monitor, from });
+        self.clear_volume_hud();
         self.shown.tip = None;
         self.soft = true;
         self.dirty |= topic::VIEW;
@@ -2002,6 +2008,7 @@ impl App {
         self.st.arranging = None;
         self.clear_tray_menu();
         self.close_menu();
+        self.clear_volume_hud();
         self.shown.tip = None;
         let Some(p) = self.shown.panel.take() else { return };
         self.set_field(None);
@@ -2036,6 +2043,7 @@ impl App {
     }
     pub fn open_menu(&mut self, what: What, monitor: isize, x: f32, y: f32) {
         self.clear_tray_menu();
+        self.clear_volume_hud();
         self.shown.tip = None;
         self.cancel(Tick::Tip);
         self.focus = None;
@@ -2498,6 +2506,7 @@ impl App {
             self.st.code = None;
             self.st.shot = None;
             self.st.editing_button = None;
+            self.clear_volume_hud();
             self.shown.tip = None;
         }
         let scale_changed = screens_changed && self.st.displays.iter().any(|m| was.context.screens.get(&m.key).and_then(|d| d.size) != now.context.screens.get(&m.key).and_then(|d| d.size));
@@ -2526,6 +2535,7 @@ impl App {
             }
         }
         if !now.bar.home_tile.popups_enabled() && was.bar.home_tile.popups_enabled() {
+            self.clear_volume_hud();
             self.st.volume_until = None;
             self.st.toast = None;
             self.st.code = None;

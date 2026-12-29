@@ -838,8 +838,7 @@ fn rows(l: &mut List, p: Page) {
                 }
                 l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
             }
-            l.note("Azmuth");
-            l.note("Smooth Pro by 100dayvibecoding / Smooth by fursonek");
+            l.button("Azmuth", "github.com/AzmuthGM/azmuth-dock", "GitHub", Act::Url("https://github.com/AzmuthGM/azmuth-dock".into()));
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
             l.button("Lobe Icons", "© 2023 LobeHub · MIT", tr("Copy licence"), Act::Copy(include_str!("../../res/LobeIcons.LICENSE.txt").into()));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);

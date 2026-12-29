@@ -474,6 +474,23 @@ pub fn net_glyph(st: &State) -> char {
         g::ETHERNET
     }
 }
+pub const VOLUME_HUD: (f32, f32) = (218.0, 40.0);
+
+pub fn volume_hud(ui: &mut Ui) {
+    let c = ui.c;
+    let v = if ui.st.sound.muted { 0.0 } else { ui.st.sound.volume.clamp(0.0, 1.0) };
+    let mut a = ui.p.area().inset(16.0, 0.0);
+    ui.p.icon(volume_glyph(ui.st), a.cut_left(16.0), 16.0, c.text);
+    a.cut_left(12.0);
+    ui.right(&percent(v), a.cut_right(46.0), 13.0, 600, c.dim);
+    let track = a.cut_left(112.0);
+    let b = rect(track.x, track.cy() - 3.0, track.w, 6.0);
+    ui.p.fill(b, 3.0, c.track);
+    if v > 0.0 {
+        ui.p.fill(rect(b.x, b.y, (b.w * v).max(6.0), b.h), 3.0, c.accent);
+    }
+}
+
 pub fn volume_glyph(st: &State) -> char {
     let s = &st.sound;
     match (s.volume * 100.0) as u32 {

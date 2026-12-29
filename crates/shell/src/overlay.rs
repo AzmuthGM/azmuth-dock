@@ -460,6 +460,7 @@ impl Overlay {
             match &p.what {
                 w if in_the_middle(w) => layout::middle(cx.ctx, s),
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
+                What::Volume => layout::above(st, cx.ctx, p.from, s, 10.0),
                 // Magnified apps reach above the bar.
                 What::Tip(_) => layout::above(st, cx.ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
                 What::Overflow | What::Keyboard | What::Calendar => layout::popover(st, cx.ctx, p.from, s),
@@ -486,7 +487,7 @@ impl Overlay {
                     };
                     let time = match &p.what {
                         What::Switcher => motion.popover().mul_f32(0.6),
-                        What::Tip(_) | What::Menu(_) => motion.popover(),
+                        What::Tip(_) | What::Volume | What::Menu(_) => motion.popover(),
                         _ if !motion.reduced && st.cfg.look.panel_ms > 0 => Duration::from_millis(st.cfg.look.panel_ms.into()),
                         _ => motion.popover(),
                     };

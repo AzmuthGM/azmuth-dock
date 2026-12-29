@@ -1,5 +1,12 @@
 # Changes
 
+## 1.4.1 — Clean About page branding
+
+- Show Azmuth and a direct link to the project on GitHub in About. License and upstream credit remain in the source repository and Windows file metadata.
+- Show volume feedback next to the taskbar volume control when scrolling or middle-clicking it.
+
+[Portable EXE](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.1/azmuth-dock.exe) · [Windows MSI](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.1/Azmuth-Dock-1.4.1-x64.msi)
+
 ## 1.4.0 — Azmuth Dock polish, solar holidays, date lookup & unit converter
 
 - Use the Azmuth Dock name consistently in application messages and translations.

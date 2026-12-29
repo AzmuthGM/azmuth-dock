@@ -19,7 +19,7 @@ impl What {
             Self::Home => Scope::Home,
             Self::Start => Scope::Start,
             Self::Settings(_) => Scope::Settings,
-            Self::Menu(_) | Self::Tip(_) => Scope::Menu,
+            Self::Menu(_) | Self::Tip(_) | Self::Volume => Scope::Menu,
             _ => Scope::Panels,
         }
     }
