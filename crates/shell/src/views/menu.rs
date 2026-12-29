@@ -258,7 +258,7 @@ fn items(st: &State, sh: &Shared, mut ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
         Menu::Bar | Menu::Tile(_) => {
             let mut v = vec![];
             if st.update.newer().is_some() {
-                v = vec![i(g::DOWNLOAD, tr("Update Smooth"), Act::Open(What::Update)), None];
+                v = vec![i(g::DOWNLOAD, tr("Update Azmuth Dock"), Act::Open(What::Update)), None];
             }
             if *m == Menu::Tile(Island::Pill) {
                 v.push(i(g::HIDE, tr("Hide Home tile"), Act::Set(Rc::new(|c| c.bar.home_tile.toggle()))));

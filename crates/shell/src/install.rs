@@ -136,7 +136,7 @@ pub fn stop(file: &Path) -> Done {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err(wrong(tr("Smooth is still running")))
+    Err(wrong(tr("Azmuth Dock is still running")))
 }
 
 /// Copy this program to the user's programs, with a shortcut and an entry in Installed apps.

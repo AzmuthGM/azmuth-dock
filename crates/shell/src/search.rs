@@ -105,6 +105,9 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         let s = calc::show(x);
         v.push(hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.replace(' ', "")), 1000));
     }
+    if let Some((shown, copy)) = calc::convert(q) {
+        v.push(hit(&shown, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(copy), 1000));
+    }
     let words: Vec<&str> = q.split_whitespace().collect();
     let folded = search::fold_str(q).split_whitespace().collect::<Vec<_>>().join(" ");
     if st.cfg.general.vietnamese_lunar {
@@ -118,6 +121,17 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             let mut result = hit(&title, "", IconRef::Glyph(g::CLOCK), tr("Calendar"), Act::Open(What::Calendar), 985);
             result.more.push((g::COPY, tr("Copy"), Act::Copy(title)));
             v.push(result);
+        }
+        if let Some(target) =
+            ["am lich ", "lich am ", "ngay am ", "lunar calendar ", "lunar "].into_iter().find_map(|prefix| folded.strip_prefix(prefix).and_then(|date| smooth_core::lunar::parse_solar(date, today.y)))
+        {
+            let day = smooth_core::lunar::from_solar(target).full_label();
+            let title = match smooth_core::lunar::holiday_on(target) {
+                Some(holiday) => format!("{day} · {holiday}"),
+                None => day,
+            };
+            let sub = smooth_core::i18n::long_date(target);
+            v.push(hit(&title, &sub, IconRef::Glyph(g::CLOCK), tr("Calendar"), Act::Copy(title.clone()), 985));
         }
         if matches!(folded.as_str(), "tet" | "dem nguoc tet" | "tet nguyen dan" | "ngay tet") {
             if let Some((date, days, year)) = smooth_core::lunar::next_tet(today) {
@@ -275,6 +289,16 @@ mod tests {
         }
         st.cfg.general.vietnamese_lunar = false;
         assert!(!results(&st, "am lich").iter().any(|r| matches!(r.act, Act::Open(What::Calendar))));
+    }
+    #[test]
+    fn date_lookup_and_conversion_results_copy() {
+        let st = state();
+        let date = &results(&st, "am lich 30/4/2026")[0];
+        assert!(date.title.contains("Giải phóng miền Nam"));
+        assert!(matches!(&date.act, Act::Copy(value) if value == &date.title));
+        for (q, expected) in [("37 c to f", "98.6"), ("2.5 gb sang mb", "2560")] {
+            assert!(matches!(&results(&st, q)[0].act, Act::Copy(value) if value == expected));
+        }
     }
     #[test]
     fn pinning_from_the_results_can_be_taken_back() {

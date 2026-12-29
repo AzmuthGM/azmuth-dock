@@ -41,25 +41,52 @@ impl LunarDate {
 
 pub fn holiday_on(date: Date) -> Option<&'static str> {
     let lunar = from_solar(date);
-    if lunar.leap {
+    let festival: Option<&str> = if lunar.leap {
+        None
+    } else {
+        match (lunar.month, lunar.day) {
+            (1, 1) => "Tết Nguyên Đán",
+            (1, 2) => "Mùng 2 Tết",
+            (1, 3) => "Mùng 3 Tết",
+            (1, 15) => "Rằm tháng Giêng",
+            (3, 3) => "Tết Hàn Thực",
+            (3, 10) => "Giỗ Tổ Hùng Vương",
+            (4, 15) => "Lễ Phật Đản",
+            (5, 5) => "Tết Đoan Ngọ",
+            (7, 15) => "Lễ Vu Lan",
+            (8, 15) => "Tết Trung Thu",
+            (10, 15) => "Tết Hạ Nguyên",
+            (12, 23) => "Ông Công Ông Táo",
+            (12, 29 | 30) if is_tet(from_solar(date.add(1))) => "Giao thừa",
+            _ => "",
+        }
+        .into()
+    };
+    festival.filter(|label| !label.is_empty()).or(match (date.m, date.d) {
+        (1, 1) => Some("Tết Dương lịch"),
+        (4, 30) => Some("Giải phóng miền Nam"),
+        (5, 1) => Some("Quốc tế Lao động"),
+        (9, 2) => Some("Quốc khánh"),
+        _ => None,
+    })
+}
+
+/// Parse a complete civil date, or use the supplied year for day/month.
+pub fn parse_solar(s: &str, default_year: i32) -> Option<Date> {
+    let s = s.trim();
+    let separator = if s.contains('/') { '/' } else { '-' };
+    let parts: Vec<_> = s.split(separator).collect();
+    if !parts.iter().all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())) {
         return None;
     }
-    Some(match (lunar.month, lunar.day) {
-        (1, 1) => "Tết Nguyên Đán",
-        (1, 2) => "Mùng 2 Tết",
-        (1, 3) => "Mùng 3 Tết",
-        (1, 15) => "Rằm tháng Giêng",
-        (3, 3) => "Tết Hàn Thực",
-        (3, 10) => "Giỗ Tổ Hùng Vương",
-        (4, 15) => "Lễ Phật Đản",
-        (5, 5) => "Tết Đoan Ngọ",
-        (7, 15) => "Lễ Vu Lan",
-        (8, 15) => "Tết Trung Thu",
-        (10, 15) => "Tết Hạ Nguyên",
-        (12, 23) => "Ông Công Ông Táo",
-        (12, 29 | 30) if is_tet(from_solar(date.add(1))) => "Giao thừa",
+    let (year, month, day) = match parts.as_slice() {
+        [y, m, d] if y.len() == 4 && separator == '-' => (y.parse().ok()?, *m, *d),
+        [d, m, y] if y.len() == 4 => (y.parse().ok()?, *m, *d),
+        [d, m] => (default_year, *m, *d),
         _ => return None,
-    })
+    };
+    let date = Date::new(year, month.parse().ok()?, day.parse().ok()?);
+    ((1..=9999).contains(&year) && (1..=12).contains(&date.m) && (1..=date.month_len()).contains(&date.d)).then_some(date)
 }
 
 fn is_tet(lunar: LunarDate) -> bool {
@@ -216,6 +243,20 @@ mod tests {
         let tet = Date::new(2027, 2, 6);
         assert_eq!(next_tet(Date::new(2026, 12, 30)), Some((tet, 38, "Đinh Mùi".into())));
         assert_eq!(next_tet(tet), Some((tet, 0, "Đinh Mùi".into())));
+    }
+
+    #[test]
+    fn solar_holidays_and_date_input() {
+        for (m, d, label) in [(1, 1, "Tết Dương lịch"), (4, 30, "Giải phóng miền Nam"), (5, 1, "Quốc tế Lao động"), (9, 2, "Quốc khánh")] {
+            assert_eq!(holiday_on(Date::new(2026, m, d)), Some(label));
+        }
+        for text in ["2/9/2026", "02-09-2026", "2026-09-02", "2/9"] {
+            assert_eq!(parse_solar(text, 2026), Some(Date::new(2026, 9, 2)));
+        }
+        assert_eq!(parse_solar("29/2/2024", 2026), Some(Date::new(2024, 2, 29)));
+        for text in ["31/2/2026", "29/2/2026", "0/9", "2/13", "2026-09-02 extra", "2/9-2026", "2026-09-00"] {
+            assert_eq!(parse_solar(text, 2026), None, "{text}");
+        }
     }
 
     #[test]

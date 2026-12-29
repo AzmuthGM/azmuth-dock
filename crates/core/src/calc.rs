@@ -24,6 +24,103 @@ pub fn show(v: f64) -> String {
     if s == "-0" { "0" } else { s }.to_string()
 }
 
+/// Convert common units offline. Storage units use powers of 1024.
+pub fn convert(src: &str) -> Option<(String, String)> {
+    let src = crate::search::fold_str(src);
+    let src = src.trim();
+    let end = src.find(|c: char| !matches!(c, '0'..='9' | '-' | '+' | '.' | ',')).unwrap_or(src.len());
+    let value: f64 = src[..end].replace(',', ".").parse().ok()?;
+    let mut words = src[end..].split_whitespace();
+    let (from, connector, to) = (words.next()?, words.next()?, words.next()?);
+    if !matches!(connector, "to" | "in" | "->" | "sang" | "ra") || words.next().is_some() {
+        return None;
+    }
+    let (family, source, scale, offset) = unit(from)?;
+    let (target_family, target, target_scale, target_offset) = unit(to)?;
+    if family != target_family || source == target {
+        return None;
+    }
+    let converted = (value * scale + offset - target_offset) / target_scale;
+    if !converted.is_finite() {
+        return None;
+    }
+    let rounded = if converted.abs() < 1e15 { (converted * 10_000.0).round() / 10_000.0 } else { converted };
+    let number = show(rounded);
+    Some((format!("{number} {target}"), number))
+}
+
+// Family, display label, scale and offset into the family's base unit.
+fn unit(name: &str) -> Option<(u8, &'static str, f64, f64)> {
+    let (family, label, scale) = match name {
+        "c" | "°c" | "celsius" => return Some((0, "°C", 1.0, 0.0)),
+        "f" | "°f" | "fahrenheit" => return Some((0, "°F", 5.0 / 9.0, -160.0 / 9.0)),
+        "k" | "kelvin" => return Some((0, "K", 1.0, -273.15)),
+        "mm" => (1, "mm", 0.001),
+        "cm" => (1, "cm", 0.01),
+        "m" => (1, "m", 1.0),
+        "km" => (1, "km", 1000.0),
+        "in" | "inch" | "inches" => (1, "in", 0.0254),
+        "ft" | "foot" | "feet" => (1, "ft", 0.3048),
+        "yd" | "yard" | "yards" => (1, "yd", 0.9144),
+        "mi" | "mile" | "miles" => (1, "mi", 1609.344),
+        "mg" => (2, "mg", 0.001),
+        "g" => (2, "g", 1.0),
+        "kg" => (2, "kg", 1000.0),
+        "t" | "ton" | "tonne" => (2, "t", 1_000_000.0),
+        "oz" => (2, "oz", 28.349_523_125),
+        "lb" | "lbs" => (2, "lb", 453.592_37),
+        "b" | "byte" | "bytes" => (3, "B", 1.0),
+        "kb" | "kib" => (3, "KB", 1024.0),
+        "mb" | "mib" => (3, "MB", 1_048_576.0),
+        "gb" | "gib" => (3, "GB", 1_073_741_824.0),
+        "tb" | "tib" => (3, "TB", 1_099_511_627_776.0),
+        "ml" => (4, "mL", 1.0),
+        "l" | "liter" | "litre" => (4, "L", 1000.0),
+        "floz" => (4, "US fl oz", 29.573_529_562_5),
+        "cup" => (4, "US cup", 236.588_236_5),
+        "gal" | "gallon" => (4, "US gal", 3785.411_784),
+        "ms" => (5, "ms", 0.001),
+        "s" | "sec" => (5, "s", 1.0),
+        "min" | "phut" => (5, "min", 60.0),
+        "h" | "hr" | "gio" => (5, "h", 3600.0),
+        "d" | "day" | "ngay" => (5, "d", 86_400.0),
+        "w" | "week" | "tuan" => (5, "wk", 604_800.0),
+        "m/s" | "mps" => (6, "m/s", 1.0),
+        "km/h" | "kmh" | "kph" => (6, "km/h", 1.0 / 3.6),
+        "mph" => (6, "mph", 0.44704),
+        "kn" | "knot" => (6, "kn", 1852.0 / 3600.0),
+        "mm2" | "mm²" => (7, "mm²", 0.000_001),
+        "cm2" | "cm²" => (7, "cm²", 0.0001),
+        "m2" | "m²" => (7, "m²", 1.0),
+        "km2" | "km²" => (7, "km²", 1_000_000.0),
+        "ha" => (7, "ha", 10_000.0),
+        "ft2" | "ft²" => (7, "ft²", 0.092_903_04),
+        "acre" => (7, "acre", 4046.856_422_4),
+        _ => return None,
+    };
+    Some((family, label, scale, 0.0))
+}
+
+#[test]
+fn offline_unit_conversions() {
+    for (query, result) in [
+        ("37c to f", "98.6 °F"),
+        ("-40 f in c", "-40 °C"),
+        ("100 km to mi", "62.1371 mi"),
+        ("5 kg to lb", "11.0231 lb"),
+        ("2,5 gb sang mb", "2560 MB"),
+        ("2 giờ ra phút", "120 min"),
+        ("36 km/h -> m/s", "10 m/s"),
+        ("1 ha to m2", "10000 m²"),
+        ("1 gal to ml", "3785.4118 mL"),
+    ] {
+        assert_eq!(convert(query).unwrap().0, result);
+    }
+    for query in ["3 kg to m", "5 km to km", "2 gb to x", "3.1.2 cm to m", "2 min to s extra"] {
+        assert_eq!(convert(query), None);
+    }
+}
+
 struct P {
     c: Vec<char>,
     i: usize,

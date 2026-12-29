@@ -1,5 +1,13 @@
 # Changes
 
+## 1.4.0 — Azmuth Dock polish, solar holidays, date lookup & unit converter
+
+- Use the Azmuth Dock name consistently in application messages and translations.
+- Show Vietnamese solar holidays and look up lunar dates from Start, e.g. `am lich 30/4/2026`.
+- Convert units offline in Start, e.g. `37 c to f` and `2.5 gb sang mb`.
+
+[Portable EXE](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.0/azmuth-dock.exe) · [Windows MSI](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.0/Azmuth-Dock-1.4.0-x64.msi)
+
 ## 1.3.0 — Vietnamese lunar holidays, search & polish
 
 - Show lunar festivals and Giao thừa in the calendar, and lunar details when hovering over the clock.
