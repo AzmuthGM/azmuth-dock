@@ -106,6 +106,27 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         v.push(hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.replace(' ', "")), 1000));
     }
     let words: Vec<&str> = q.split_whitespace().collect();
+    let folded = search::fold_str(q).split_whitespace().collect::<Vec<_>>().join(" ");
+    if st.cfg.general.vietnamese_lunar {
+        let today = st.today();
+        if matches!(folded.as_str(), "am lich" | "lich am" | "ngay am" | "lunar" | "lunar calendar") {
+            let day = smooth_core::lunar::from_solar(today);
+            let title = match smooth_core::lunar::holiday_on(today) {
+                Some(holiday) => format!("{} · {holiday}", day.full_label()),
+                None => day.full_label(),
+            };
+            let mut result = hit(&title, "", IconRef::Glyph(g::CLOCK), tr("Calendar"), Act::Open(What::Calendar), 985);
+            result.more.push((g::COPY, tr("Copy"), Act::Copy(title)));
+            v.push(result);
+        }
+        if matches!(folded.as_str(), "tet" | "dem nguoc tet" | "tet nguyen dan" | "ngay tet") {
+            if let Some((date, days, year)) = smooth_core::lunar::next_tet(today) {
+                let title = if days == 0 { format!("Tết Nguyên Đán · {year}") } else { format!("Còn {days} ngày đến Tết {year}") };
+                let sub = format!("{:02}/{:02}/{}", date.d, date.m, date.y);
+                v.push(hit(&title, &sub, IconRef::Glyph(g::CLOCK), tr("Calendar"), Act::Open(What::Calendar), 985));
+            }
+        }
+    }
     let timer = match words.as_slice() {
         [word, rest @ ..] if matches!(word.to_lowercase().as_str(), "timer" | "minutnik") => Some(rest),
         [hen, gio, rest @ ..] if hen.chars().map(search::fold).eq("hen".chars()) && gio.chars().map(search::fold).eq("gio".chars()) => Some(rest),
@@ -161,13 +182,34 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             Act::Open(What::Settings(Page::General)) => &[tr("Language"), "Tiếng Việt", "English", "Polski"],
             _ => &[],
         };
-        let score = [tr(name), name].into_iter().chain(aliases.iter().copied()).filter_map(|label| search::score(q, label)).max();
+        let vietnamese: &[&str] = match name {
+            "Settings" => &["cai dat"],
+            "Lock" => &["khoa man hinh"],
+            "Restart" => &["khoi dong lai"],
+            "Shut down" => &["tat may"],
+            "Screenshot" => &["chup man hinh"],
+            _ => &[],
+        };
+        let exact = vietnamese.contains(&folded.as_str()).then_some(980);
+        let score = [tr(name), name].into_iter().chain(aliases.iter().copied()).filter_map(|label| search::score(q, label)).max().max(exact);
         if let Some(s) = score {
             v.push(hit(tr(name), smooth_core::APP, IconRef::Glyph(glyph), tr("Command"), act, s - 30));
         }
     }
     for (name, url, glyph) in PAGES {
-        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
+        let vietnamese: &[&str] = match *name {
+            "Display" => &["man hinh"],
+            "Sound" => &["am luong", "loa", "am thanh"],
+            "Keyboard" => &["ban phim"],
+            "Mouse" => &["chuot"],
+            "Network and internet" => &["mang"],
+            "Power and sleep" => &["pin"],
+            "Wallpaper" => &["hinh nen"],
+            "Windows Update" => &["cap nhat"],
+            _ => &[],
+        };
+        let exact = vietnamese.contains(&folded.as_str()).then_some(980);
+        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)).max(exact) {
             v.push(hit(tr(name), tr("Windows settings"), IconRef::Glyph(*glyph), tr("Settings"), Act::Url(url.to_string()), s - 45));
         }
     }
@@ -221,6 +263,18 @@ mod tests {
         assert_eq!(first("shut"), "Shut down");
         assert_eq!(first("how tall is the eiffel tower"), "how tall is the eiffel tower");
         assert!(results(&st, "  ").is_empty());
+    }
+    #[test]
+    fn lunar_and_vietnamese_alias_queries() {
+        let mut st = state();
+        st.now = smooth_core::date::Date::new(2026, 12, 30).at(0);
+        assert!(results(&st, "âm   lịch")[0].title.contains("22/11"));
+        assert_eq!(results(&st, "tet")[0].sub, "06/02/2027");
+        for (q, dst) in [("am luong", "ms-settings:sound"), ("man hinh", "ms-settings:display")] {
+            assert!(matches!(&results(&st, q)[0].act, Act::Url(url) if url == dst));
+        }
+        st.cfg.general.vietnamese_lunar = false;
+        assert!(!results(&st, "am lich").iter().any(|r| matches!(r.act, Act::Open(What::Calendar))));
     }
     #[test]
     fn pinning_from_the_results_can_be_taken_back() {

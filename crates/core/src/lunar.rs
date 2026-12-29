@@ -39,6 +39,41 @@ impl LunarDate {
     }
 }
 
+pub fn holiday_on(date: Date) -> Option<&'static str> {
+    let lunar = from_solar(date);
+    if lunar.leap {
+        return None;
+    }
+    Some(match (lunar.month, lunar.day) {
+        (1, 1) => "Tết Nguyên Đán",
+        (1, 2) => "Mùng 2 Tết",
+        (1, 3) => "Mùng 3 Tết",
+        (1, 15) => "Rằm tháng Giêng",
+        (3, 3) => "Tết Hàn Thực",
+        (3, 10) => "Giỗ Tổ Hùng Vương",
+        (4, 15) => "Lễ Phật Đản",
+        (5, 5) => "Tết Đoan Ngọ",
+        (7, 15) => "Lễ Vu Lan",
+        (8, 15) => "Tết Trung Thu",
+        (10, 15) => "Tết Hạ Nguyên",
+        (12, 23) => "Ông Công Ông Táo",
+        (12, 29 | 30) if is_tet(from_solar(date.add(1))) => "Giao thừa",
+        _ => return None,
+    })
+}
+
+fn is_tet(lunar: LunarDate) -> bool {
+    lunar.month == 1 && lunar.day == 1 && !lunar.leap
+}
+
+pub fn next_tet(from: Date) -> Option<(Date, i64, String)> {
+    (0..=386).find_map(|offset| {
+        let d = from.add(offset);
+        let lunar = from_solar(d);
+        is_tet(lunar).then(|| (d, offset, lunar.year_can_chi()))
+    })
+}
+
 fn julian_day(date: Date) -> i64 {
     date.days() + 2_440_588
 }
@@ -161,6 +196,26 @@ mod tests {
             let d = from_solar(Date::new(solar.0, solar.1, solar.2));
             assert_eq!((d.day, d.month, d.year, d.leap), expected, "{solar:?}");
         }
+    }
+
+    #[test]
+    fn festivals_and_tet_countdown() {
+        for (d, label) in [
+            (Date::new(2024, 2, 9), "Giao thừa"),
+            (Date::new(2025, 1, 28), "Giao thừa"),
+            (Date::new(2026, 2, 10), "Ông Công Ông Táo"),
+            (Date::new(2026, 4, 26), "Giỗ Tổ Hùng Vương"),
+            (Date::new(2026, 9, 25), "Tết Trung Thu"),
+        ] {
+            assert_eq!(holiday_on(d), Some(label), "{d:?}");
+        }
+        for date in [Date::new(2024, 2, 10), Date::new(2025, 1, 29), Date::new(2026, 2, 17), Date::new(2027, 2, 6)] {
+            assert_eq!(holiday_on(date), Some("Tết Nguyên Đán"));
+        }
+        assert_eq!(holiday_on(Date::new(2025, 8, 8)), None);
+        let tet = Date::new(2027, 2, 6);
+        assert_eq!(next_tet(Date::new(2026, 12, 30)), Some((tet, 38, "Đinh Mùi".into())));
+        assert_eq!(next_tet(tet), Some((tet, 0, "Đinh Mùi".into())));
     }
 
     #[test]

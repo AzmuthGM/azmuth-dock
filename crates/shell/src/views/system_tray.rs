@@ -71,7 +71,15 @@ fn clock(f: &mut Flow, st: &State, compact: bool) {
     };
     f.add(w + 14.0, |ui, r| {
         let c = ui.c;
-        button(ui, r, tr("Calendar and notifications"), &format!("{}, {time}", long_date(day)), Act::Toggle(What::Calendar), Menu::Clock);
+        let mut detail = format!("{}, {time}", long_date(day));
+        if st.cfg.general.vietnamese_lunar {
+            let lunar = smooth_core::lunar::from_solar(day);
+            detail.push_str(&format!(" · {}", lunar.full_label()));
+            if let Some(holiday) = smooth_core::lunar::holiday_on(day) {
+                detail.push_str(&format!(" ({holiday})"));
+            }
+        }
+        button(ui, r, tr("Calendar and notifications"), &detail, Act::Toggle(What::Calendar), Menu::Clock);
         let mut a = r.inset(7.0, 0.0);
         if date.is_empty() {
             ui.center(&time, a, 12.0, 600, c.text);

@@ -437,18 +437,24 @@ pub(super) fn calendar(ui: &mut Ui, mut a: Rect, full: bool) {
             };
             let label = if lunar {
                 let ld = smooth_core::lunar::from_solar(d);
+                let holiday = smooth_core::lunar::holiday_on(d);
+                let mark = ld.is_special() || holiday.is_some();
                 let lc = if on {
                     c.on_accent.alpha(0.85)
                 } else if full && d.m != st.day.m {
                     c.faint
-                } else if ld.is_special() {
+                } else if mark {
                     c.accent
                 } else {
                     c.dim
                 };
                 ui.center(&d.d.to_string(), rect(q.x, q.y + 3.0, q.w, 16.0), 13.0, 600, col);
-                ui.center(&ld.cell_label(), rect(q.x, q.y + 19.0, q.w, 13.0), 9.5, if ld.is_special() { 600 } else { 400 }, lc);
-                format!("{} · {}", long_date(d), ld.full_label())
+                ui.center(&ld.cell_label(), rect(q.x, q.y + 19.0, q.w, 13.0), 9.5, if mark { 600 } else { 400 }, lc);
+                let label = format!("{} · {}", long_date(d), ld.full_label());
+                match holiday {
+                    Some(h) => format!("{label} · {h}"),
+                    None => label,
+                }
             } else {
                 ui.center(&d.d.to_string(), rect(q.x, q.y - 1.0, q.w, q.h - 4.0), 13.5, 600, col);
                 long_date(d)
@@ -462,7 +468,13 @@ pub(super) fn calendar(ui: &mut Ui, mut a: Rect, full: bool) {
     }
     if lunar {
         let sel = smooth_core::lunar::from_solar(st.day);
-        ui.text(&sel.full_label(), a.cut_top(lunar_bar_height(st)).inset(4.0, 0.0), 12.0, if sel.is_special() { 600 } else { 400 }, if sel.is_special() { c.accent } else { c.dim });
+        let holiday = smooth_core::lunar::holiday_on(st.day);
+        let mark = sel.is_special() || holiday.is_some();
+        let label = match holiday {
+            Some(h) => format!("{} · {h}", sel.full_label()),
+            None => sel.full_label(),
+        };
+        ui.text(&label, a.cut_top(lunar_bar_height(st)).inset(4.0, 0.0), 12.0, if mark { 600 } else { 400 }, if mark { c.accent } else { c.dim });
     }
     a.cut_top(8.0);
     let list = st.agenda(st.day);

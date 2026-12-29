@@ -1,18 +1,20 @@
 //! Deep links for the common settings and their Vietnamese, English and Polish names.
 use super::*;
-use smooth_core::search::fold;
+use smooth_core::search::fold_str;
 
 pub(crate) fn active(st: &State) -> bool {
     !st.draft(Field::FindSetting).trim().is_empty()
 }
 
 fn results(query: &str) -> Vec<(Page, &'static str, Option<Island>)> {
-    let fold_text = |s: &str| s.chars().map(fold).collect::<String>();
-    let query = fold_text(query);
+    let query = fold_str(query);
+    if query.trim().is_empty() {
+        return vec![];
+    }
     let mut hits = vec![];
     let mut add = |p, name: &'static str, keywords: &str, widget: Option<Island>| {
         let section = widget.map_or(page(p).1, |i| tile(i).1);
-        let words = fold_text(&format!("{} {} {} {keywords}", tr(name), name, section));
+        let words = fold_str(&format!("{} {} {} {keywords}", tr(name), name, section));
         if query.split_whitespace().all(|word| words.contains(word)) {
             hits.push((p, name, widget));
         }

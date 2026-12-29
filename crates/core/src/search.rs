@@ -18,16 +18,27 @@ pub fn fold(c: char) -> char {
     }
 }
 
+fn is_combining_mark(c: char) -> bool {
+    ('\u{0300}'..='\u{036f}').contains(&c)
+}
+
+pub fn fold_str(s: &str) -> String {
+    s.chars().filter(|&c| !is_combining_mark(c)).map(fold).collect()
+}
+
 /// Higher is better; `None` when `query` does not match. Every query word must match somewhere.
 pub fn score(query: &str, name: &str) -> Option<i32> {
-    let name: Vec<char> = name.chars().collect();
+    let name: Vec<char> = name.chars().filter(|&c| !is_combining_mark(c)).collect();
     let low: Vec<char> = name.iter().map(|&c| fold(c)).collect();
     let start = |i: usize| i == 0 || !low[i - 1].is_alphanumeric() || (name[i].is_uppercase() && name[i - 1].is_lowercase()) || (low[i].is_ascii_digit() && !low[i - 1].is_ascii_digit());
     let mut total = 0;
     let mut any = false;
     for word in query.split_whitespace() {
+        let q: Vec<char> = fold_str(word).chars().collect();
+        if q.is_empty() {
+            continue;
+        }
         any = true;
-        let q: Vec<char> = word.chars().map(fold).collect();
         total += word_score(&q, &low, &start)?;
     }
     any.then_some(total - (low.len() as i32) / 4)
@@ -142,6 +153,12 @@ mod tests {
         for (query, name) in [("cai dat", "Cài đặt"), ("bo cuc taskbar", "Bố cục Taskbar"), ("duong dan", "Đường dẫn"), ("tieng viet", "Tiếng Việt"), ("xu ly", "Xử lý")] {
             assert_eq!(score(query, name), score(query, query));
         }
+    }
+    #[test]
+    fn decomposed_vietnamese_matches_plain_text() {
+        assert!(score("anh chup man hinh", "A\u{0309}nh chu\u{0323}p ma\u{0300}n hi\u{0300}nh").is_some());
+        assert_eq!(score("tieng viet", "Tiê\u{0301}ng Viê\u{0323}t"), score("tieng viet", "Tiếng Việt"));
+        assert_eq!(score("\u{0301}", "Tiếng Việt"), None);
     }
     #[test]
     fn urls_and_shortcuts() {

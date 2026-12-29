@@ -1,5 +1,13 @@
 # Changes
 
+## 1.3.0 — Vietnamese lunar holidays, search & polish
+
+- Show lunar festivals and Giao thừa in the calendar, and lunar details when hovering over the clock.
+- Search for `am lich` or `tet` in Start for lunar dates and the Tết countdown.
+- Match Vietnamese text with or without accents, including decomposed accents, in Start, Settings and Clipboard.
+
+[Portable EXE](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.3.0/azmuth-dock.exe) · [Windows MSI](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.3.0/Azmuth-Dock-1.3.0-x64.msi)
+
 ## 1.2.0 — Vietnamese lunar calendar
 
 - Adds the offline Vietnamese lunar calendar (UTC+7) to Home and the clock calendar. Lunar dates, leap months and Can Chi are shown alongside Gregorian dates.
