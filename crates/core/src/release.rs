@@ -1,4 +1,5 @@
 //! New versions: what GitHub says about the newest one, and what is remembered from one run to the next.
+use crate::config::Lang;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
@@ -41,6 +42,7 @@ pub enum Note {
 pub struct Release {
     pub version: Version,
     pub notes: Vec<Note>,
+    pub localized: Vec<(Lang, Vec<Note>)>,
     /// Where the program can be fetched, and the same for somebody who has signed in.
     pub url: String,
     pub api: String,
@@ -48,6 +50,19 @@ pub struct Release {
     /// SHA-256 in small hexadecimal letters.
     pub sum: String,
     pub page: String,
+}
+
+impl Release {
+    /// Use the active language, then English or another available translation.
+    pub fn notes_for(&self, lang: Lang) -> &[Note] {
+        let target = if lang == Lang::Auto { Lang::En } else { lang };
+        self.localized
+            .iter()
+            .find(|(l, n)| *l == target && !n.is_empty())
+            .or_else(|| self.localized.iter().find(|(l, n)| *l == Lang::En && !n.is_empty()))
+            .or_else(|| self.localized.iter().find(|(_, n)| !n.is_empty()))
+            .map_or(self.notes.as_slice(), |(_, n)| n.as_slice())
+    }
 }
 
 /// The answer of `/repos/…/releases/latest`. A release that lacks anything needed to check the file is none.
@@ -59,9 +74,11 @@ pub fn read(json: &str) -> Option<Release> {
     }
     let file = v.get("assets")?.as_array()?.iter().find(|a| text(a, "name") == FILE)?;
     let digest = text(file, "digest").to_lowercase();
+    let (notes, localized) = parse_notes(&text(&v, "body"));
     let r = Release {
         version: Version::parse(&text(&v, "tag_name"))?,
-        notes: notes(&text(&v, "body")),
+        notes,
+        localized,
         url: text(file, "browser_download_url"),
         api: text(file, "url"),
         size: file.get("size")?.as_u64()?,
@@ -75,30 +92,92 @@ pub fn read(json: &str) -> Option<Release> {
     (ours && whole).then_some(r)
 }
 
-/// The Markdown of a release as plain lines.
-fn notes(md: &str) -> Vec<Note> {
-    let mut v: Vec<Note> = vec![];
-    // Whether the next line still belongs to the last one.
+type LocalizedNotes = Vec<(Lang, Vec<Note>)>;
+
+fn note_lang(title: &str) -> Option<Lang> {
+    match title.trim().to_lowercase().as_str() {
+        "english" | "en" => Some(Lang::En),
+        "tiếng việt" | "tieng viet" | "vietnamese" | "vi" => Some(Lang::Vi),
+        "polski" | "polish" | "pl" => Some(Lang::Pl),
+        _ => None,
+    }
+}
+
+fn is_rule(s: &str) -> bool {
+    let mut chars = s.chars().filter(|c| !c.is_whitespace());
+    let Some(mark @ ('-' | '*' | '_')) = chars.next() else { return false };
+    chars.next() == Some(mark) && chars.next() == Some(mark) && chars.all(|c| c == mark)
+}
+
+fn bucket(localized: &mut LocalizedNotes, lang: Lang) -> &mut Vec<Note> {
+    let pos = localized.iter().position(|(l, _)| *l == lang).unwrap_or_else(|| {
+        localized.push((lang, vec![]));
+        localized.len() - 1
+    });
+    &mut localized[pos].1
+}
+
+fn push_note(list: &mut Vec<Note>, note: Note, on: bool) {
+    if let (true, Note::Text(text), Some(Note::Item(t) | Note::Text(t))) = (on, &note, list.last_mut()) {
+        t.push(' ');
+        t.push_str(text);
+    } else {
+        list.push(note);
+    }
+}
+
+/// Parse all notes for older releases and each language independently for newer ones.
+fn parse_notes(md: &str) -> (Vec<Note>, LocalizedNotes) {
+    let mut all = vec![];
+    let mut localized = vec![];
+    let mut current: Option<(Lang, usize)> = None;
     let mut on = false;
     for l in md.lines().map(str::trim) {
         if l.is_empty() || l.starts_with("<!--") {
             on = false;
-        } else if l.starts_with('#') {
-            v.push(Note::Head(plain(l.trim_start_matches('#'))));
-            on = false;
-        } else if let Some(t) = l.strip_prefix("- ").or(l.strip_prefix("* ")) {
-            v.push(Note::Item(plain(t)));
-            on = true;
-        } else if let (true, Some(Note::Item(t) | Note::Text(t))) = (on, v.last_mut()) {
-            *t = format!("{t} {}", plain(l));
-        } else {
-            v.push(Note::Text(plain(l)));
-            on = true;
+            continue;
         }
+        if is_rule(l) {
+            current = None;
+            on = false;
+            continue;
+        }
+        let level = l.bytes().take_while(|&b| b == b'#').count();
+        let note = if level > 0 {
+            on = false;
+            let title = plain(&l[level..]);
+            if let Some(lang) = note_lang(&title) {
+                current = Some((lang, level));
+                all.push(Note::Head(title));
+                continue;
+            }
+            if current.is_some_and(|(_, cur_level)| level <= cur_level) {
+                current = None;
+            }
+            Note::Head(title)
+        } else if let Some(t) = l.strip_prefix("- ").or_else(|| l.strip_prefix("* ")) {
+            Note::Item(plain(t))
+        } else {
+            Note::Text(plain(l))
+        };
+        let text = match &note {
+            Note::Head(t) | Note::Item(t) | Note::Text(t) => t,
+        };
+        if text.is_empty() {
+            continue;
+        }
+        if let Some((lang, _)) = current {
+            push_note(bucket(&mut localized, lang), note.clone(), on);
+        }
+        push_note(&mut all, note, on);
+        on = level == 0;
     }
-    v.retain(|n| !matches!(n, Note::Head(t) | Note::Item(t) | Note::Text(t) if t.is_empty()));
-    v.truncate(60);
-    v
+    all.truncate(60);
+    for (_, notes) in &mut localized {
+        notes.truncate(60);
+    }
+    localized.retain(|(_, notes)| !notes.is_empty());
+    (all, localized)
 }
 /// Without the signs that make words bold, and with links reduced to their words.
 fn plain(s: &str) -> String {
@@ -184,6 +263,28 @@ mod tests {
         assert!(r.sum.starts_with("ba7816bf"));
         assert_eq!(r.notes, [Note::Head("New".into()), Note::Item("Updates from the program itself, with notes".into()), Note::Item("Second".into()), Note::Text("Thanks!".into())]);
     }
+    #[test]
+    fn localized_notes() {
+        let r = answer(|v| {
+            v["body"] = "### English\r\n#### New\r\n- Updates\r\n  with details\r\n### Tiếng Việt\r\n#### Điểm mới\r\n- Bản dịch\r\n### Polski\r\n- Nowości\r\n---\r\n[Portable EXE](https://x.y/) · [Windows MSI](https://x.y/)".into();
+        }).unwrap();
+        assert_eq!(r.notes_for(Lang::En), [Note::Head("New".into()), Note::Item("Updates with details".into())]);
+        assert_eq!(r.notes_for(Lang::Vi), [Note::Head("Điểm mới".into()), Note::Item("Bản dịch".into())]);
+        assert_eq!(r.notes_for(Lang::Pl), [Note::Item("Nowości".into())]);
+        assert_eq!(r.notes_for(Lang::Auto), r.notes_for(Lang::En));
+    }
+
+    #[test]
+    fn localized_notes_fallback() {
+        let r = answer(|v| v["body"] = "### English\n- Updates\n### Tiếng Việt\n- Bản dịch".into()).unwrap();
+        assert_eq!(r.notes_for(Lang::Pl), r.notes_for(Lang::En));
+        let legacy = answer(|_| {}).unwrap();
+        assert_eq!(legacy.notes_for(Lang::Vi), legacy.notes.as_slice());
+        let long = answer(|v| v["body"] = format!("### English\n{}### Tiếng Việt\n- Bản dịch", "- Updates\n".repeat(65)).into()).unwrap();
+        assert_eq!(long.notes_for(Lang::En).len(), 60);
+        assert_eq!(long.notes_for(Lang::Vi), [Note::Item("Bản dịch".into())]);
+    }
+
     /// Whatever cannot be checked, or comes from somewhere else, is not offered.
     #[test]
     fn not_a_release() {

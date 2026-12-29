@@ -78,7 +78,7 @@ fn unit(name: &str) -> Option<(u8, &'static str, f64, f64)> {
         "l" | "liter" | "litre" => (4, "L", 1000.0),
         "floz" => (4, "US fl oz", 29.573_529_562_5),
         "cup" => (4, "US cup", 236.588_236_5),
-        "gal" | "gallon" => (4, "US gal", 3785.411_784),
+        "gal" | "gallon" => (4, "US gal", 3_785.411_784),
         "ms" => (5, "ms", 0.001),
         "s" | "sec" => (5, "s", 1.0),
         "min" | "phut" => (5, "min", 60.0),
@@ -95,7 +95,7 @@ fn unit(name: &str) -> Option<(u8, &'static str, f64, f64)> {
         "km2" | "km²" => (7, "km²", 1_000_000.0),
         "ha" => (7, "ha", 10_000.0),
         "ft2" | "ft²" => (7, "ft²", 0.092_903_04),
-        "acre" => (7, "acre", 4046.856_422_4),
+        "acre" => (7, "acre", 4_046.856_422_4),
         _ => return None,
     };
     Some((family, label, scale, 0.0))

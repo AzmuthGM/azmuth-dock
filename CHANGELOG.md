@@ -1,5 +1,23 @@
 # Changes
 
+## 1.4.2 — Localized update notes & CI polish
+
+### English
+
+- What's new shows release notes in the active app language. If that translation is unavailable, the app shows English when available.
+
+### Tiếng Việt
+
+- Mục Có gì mới hiển thị ghi chú cập nhật theo ngôn ngữ của ứng dụng. Nếu chưa có bản dịch tương ứng, ứng dụng ưu tiên hiển thị tiếng Anh.
+
+### Polski
+
+- Okno nowości wyświetla informacje o wydaniu w bieżącym języku aplikacji. Jeśli brakuje tłumaczenia, aplikacja wyświetla wersję angielską, o ile jest dostępna.
+
+---
+
+[Portable EXE](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.2/azmuth-dock.exe) · [Windows MSI](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.2/Azmuth-Dock-1.4.2-x64.msi)
+
 ## 1.4.1 — Clean About page branding
 
 - Show Azmuth and a direct link to the project on GitHub in About. License and upstream credit remain in the source repository and Windows file metadata.
