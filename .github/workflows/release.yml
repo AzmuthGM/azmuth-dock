@@ -1,0 +1,44 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag, the program and the changelog agree
+        run: |
+          v="${TAG#v}"
+          grep -qx "version = \"$v\"" Cargo.toml
+          awk -v v="$v" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: cargo test --workspace --locked --features smooth-shell/msi
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build Windows Installer package
+        shell: pwsh
+        run: .\build-msi.ps1
+      - name: Build portable executable
+        run: |
+          cargo build --release --locked -p smooth-shell
+          cp target/release/azmuth-dock.exe out/azmuth-dock.exe
+      - name: Publish release assets
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "out/azmuth-dock.exe" "out/Azmuth-Dock-${TAG#v}-x64.msi" --clobber
+          else
+            gh release create "$TAG" "out/azmuth-dock.exe" "out/Azmuth-Dock-${TAG#v}-x64.msi" --verify-tag --title "Azmuth Dock ${TAG#v}" --notes-file notes.md
+          fi

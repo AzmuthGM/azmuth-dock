@@ -1,0 +1,49 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="Azmuth Dock" Manufacturer="Azmuth" Version="$(var.Version)"
+           UpgradeCode="164C1916-3883-435B-B411-19D3498DB7A9" Language="1033" Scope="perUser" InstallerVersion="500">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Azmuth Dock is already installed."
+                  AllowSameVersionUpgrades="yes" Schedule="afterInstallExecute" />
+    <!-- A rebuilt MSI can carry a newer binary with the same Cargo file version. -->
+    <SetProperty Id="REINSTALLMODE" Value="emus" Before="CostInitialize" Sequence="execute"
+                 Condition="WIX_UPGRADE_DETECTED AND NOT REINSTALLMODE" />
+    <!-- The running copy and its watchdog both hold the old image. Run the
+         incoming quit handler from the MSI cache so the payload can be replaced.
+         InstallValidate still handles any remaining locks through Restart Manager. -->
+    <Binary Id="SmoothMaintenance" SourceFile="$(var.Payload)" />
+    <CustomAction Id="CloseSmooth" BinaryRef="SmoothMaintenance" ExeCommand="--quit &quot;[#SmoothExe]&quot;"
+                  Execute="immediate" Impersonate="yes" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="CloseSmooth" Before="InstallValidate"
+              Condition="WIX_UPGRADE_DETECTED OR (Installed AND NOT UPGRADINGPRODUCTCODE)" />
+    </InstallExecuteSequence>
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Property Id="WINBUILD">
+      <RegistrySearch Id="BuildNumber" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
+    </Property>
+    <Launch Condition="Installed OR (VersionNT64 AND WINBUILD &gt;= 22000)" Message="Azmuth Dock requires Windows 11 x64." />
+    <Icon Id="Azmuth.ico" SourceFile="..\crates\shell\res\azmuth.ico" />
+    <Property Id="ARPPRODUCTICON" Value="Azmuth.ico" />
+    <ui:WixUI Id="WixUI_Minimal" />
+    <WixVariable Id="WixUILicenseRtf" Value="obj\License.rtf" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="Programs" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Azmuth Dock" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="StartupFolder" />
+    <Feature Id="Smooth" Title="Azmuth Dock" Level="1">
+      <Component Id="Application" Directory="INSTALLFOLDER" Guid="BB8F47AE-F916-47D1-B14E-1B2BFA2F42DC">
+        <File Id="SmoothExe" Name="azmuth-dock.exe" Source="$(var.Payload)" />
+        <RegistryValue Root="HKCU" Key="Software\Azmuth Dock" Name="Version" Value="[ProductVersion]" Type="string" KeyPath="yes" />
+        <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Azmuth Dock" Target="[#SmoothExe]"
+                  WorkingDirectory="INSTALLFOLDER" Description="Smooth desktop shell for Windows 11" Icon="Azmuth.ico" />
+        <RemoveFile Id="StartupLink" Directory="StartupFolder" Name="Azmuth Dock.lnk" On="uninstall" />
+        <RemoveFolder Id="RemoveApp" Directory="INSTALLFOLDER" On="uninstall" />
+        <RemoveFolder Id="RemoveProgramsIfEmpty" Directory="Programs" On="uninstall" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>
