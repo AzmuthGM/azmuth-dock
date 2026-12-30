@@ -106,6 +106,9 @@ fn main() {
 }
 
 fn run(trial: bool, startup: bool) {
+    if startup && install::startup_disabled() {
+        return;
+    }
     let since = Instant::now();
     while !guard::alone() {
         if startup {
@@ -122,9 +125,9 @@ fn run(trial: bool, startup: bool) {
     let screens = var("SMOOTH_SCREEN").map_or(0, |s| s.split(',').filter_map(|n| n.trim().parse::<u32>().ok()).filter(|n| *n < 32).fold(0, |bits, n| bits | 1 << n));
     let how = app::Run { trial, hands_off: var("SMOOTH_TEST").is_some(), screens };
     if startup {
-        // Sign-in can run the shortcut before Explorer has created the first taskbar.
-        while since.elapsed() < Duration::from_secs(12) && (taskbar::explorer_bars().is_empty() || util::monitors().is_empty()) {
-            std::thread::sleep(Duration::from_millis(250));
+        // Sign-in can run the task or shortcut before Explorer has created the first taskbar.
+        while since.elapsed() < Duration::from_secs(20) && (taskbar::explorer_bars().is_empty() || util::monitors().is_empty()) {
+            std::thread::sleep(Duration::from_millis(60));
         }
     }
     if !trial {

@@ -2384,6 +2384,9 @@ impl App {
         if cfg!(feature = "msi") {
             return;
         }
+        if !self.run.trial && !self.run.hands_off {
+            util::thread("autostart", crate::install::sync_autostart);
+        }
         let was = self.memory.clone();
         let own = Version::own();
         let news = self.memory.begin(own);

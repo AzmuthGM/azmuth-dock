@@ -373,6 +373,25 @@ pub fn user_name() -> String {
     std::env::var("USERNAME").unwrap_or_default()
 }
 
+/// `DOMAIN\Username` form expected by Task Scheduler user logon triggers.
+pub fn sam_user_name() -> String {
+    use windows::Win32::Security::Authentication::Identity::*;
+    unsafe {
+        let (mut b, mut n) = ([0u16; 256], 256u32);
+        if GetUserNameExW(NameSamCompatible, Some(PWSTR(b.as_mut_ptr())), &mut n) && n > 0 {
+            let s = text(&b);
+            if !s.is_empty() {
+                return s;
+            }
+        }
+    }
+    match (std::env::var("USERDOMAIN"), std::env::var("USERNAME")) {
+        (Ok(d), Ok(u)) if !d.is_empty() && !u.is_empty() => format!(r"{d}\{u}"),
+        (_, Ok(u)) => u,
+        _ => String::new(),
+    }
+}
+
 pub mod session {
     //! Lock, sleep, sign out, restart, shut down.
     use windows::core::*;

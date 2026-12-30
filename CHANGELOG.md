@@ -1,5 +1,26 @@
 # Changes
 
+## 1.4.7 — Instant Windows sign-in startup
+
+### English
+
+- Register a zero-delay user logon scheduled task (`Azmuth Dock at logon`) alongside the Windows Startup Apps entry so Azmuth Dock launches immediately at sign-in instead of waiting behind Explorer's startup delay.
+- Respect Windows Startup Apps disable state on logon tasks, pass `--startup` on Run entries, and poll faster for Explorer's taskbar at sign-in.
+
+### Tiếng Việt
+
+- Tự động đăng ký tác vụ đăng nhập không độ trễ (`Azmuth Dock at logon`) song song với mục Startup Apps để Azmuth Dock khởi động tức thì ngay khi vào Windows thay vì bị trì hoãn sau hàng chờ của Explorer.
+- Tôn trọng trạng thái bật/tắt trong Windows Startup Apps, thêm cờ `--startup` cho mục Run và nhận diện thanh Explorer nhanh hơn khi vừa đăng nhập.
+
+### Polski
+
+- Rejestracja zadania logowania bez opóźnienia (`Azmuth Dock at logon`) obok wpisu autostartu Windows, dzięki czemu Azmuth Dock uruchamia się natychmiast po zalogowaniu.
+- Respektowanie wyłączenia w ustawieniach autostartu Windows, dodanie flagi `--startup` i szybsze wykrywanie paska Eksploratora przy logowaniu.
+
+---
+
+[Portable EXE](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.7/azmuth-dock.exe) · [Windows MSI](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.7/Azmuth-Dock-1.4.7-x64.msi)
+
 ## 1.4.6 — IME mode toggle & bundled release notes
 
 ### English

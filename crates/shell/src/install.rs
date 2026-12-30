@@ -34,7 +34,122 @@ fn wrong(m: impl std::fmt::Display) -> Error {
 
 /// The MSI owns this shortcut's cleanup. It leaves the standalone edition's Run entry alone.
 const STARTUP_NAME: &str = "Azmuth Dock.lnk";
+const LOGON_TASK: &str = "Azmuth Dock at logon";
 pub const STARTUP: &str = "--startup";
+
+fn xml_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out += "&amp;",
+            '<' => out += "&lt;",
+            '>' => out += "&gt;",
+            '"' => out += "&quot;",
+            '\'' => out += "&apos;",
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn logon_task_xml(sam_user: &str, program: &Path) -> String {
+    let user = xml_escape(sam_user);
+    let exe = xml_escape(&program.to_string_lossy());
+    let dir = xml_escape(&program.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n\
+<Task version=\"1.3\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n\
+  <RegistrationInfo>\r\n\
+    <Description>Start Azmuth Dock immediately at user sign-in.</Description>\r\n\
+  </RegistrationInfo>\r\n\
+  <Principals>\r\n\
+    <Principal id=\"Author\">\r\n\
+      <UserId>{user}</UserId>\r\n\
+      <LogonType>InteractiveToken</LogonType>\r\n\
+      <RunLevel>LeastPrivilege</RunLevel>\r\n\
+    </Principal>\r\n\
+  </Principals>\r\n\
+  <Settings>\r\n\
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\r\n\
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\r\n\
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\r\n\
+    <AllowHardTerminate>true</AllowHardTerminate>\r\n\
+    <StartWhenAvailable>true</StartWhenAvailable>\r\n\
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\r\n\
+    <AllowStartOnDemand>true</AllowStartOnDemand>\r\n\
+    <Enabled>true</Enabled>\r\n\
+    <Hidden>false</Hidden>\r\n\
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\r\n\
+    <Priority>5</Priority>\r\n\
+  </Settings>\r\n\
+  <Triggers>\r\n\
+    <LogonTrigger>\r\n\
+      <Enabled>true</Enabled>\r\n\
+      <UserId>{user}</UserId>\r\n\
+    </LogonTrigger>\r\n\
+  </Triggers>\r\n\
+  <Actions Context=\"Author\">\r\n\
+    <Exec>\r\n\
+      <Command>{exe}</Command>\r\n\
+      <Arguments>{STARTUP}</Arguments>\r\n\
+      <WorkingDirectory>{dir}</WorkingDirectory>\r\n\
+    </Exec>\r\n\
+  </Actions>\r\n\
+</Task>\r\n"
+    )
+}
+
+fn write_utf16le_bom(path: &Path, content: &str) -> std::io::Result<()> {
+    let mut bytes = Vec::with_capacity(2 + content.len() * 2);
+    bytes.extend_from_slice(&[0xFF, 0xFE]);
+    for unit in content.encode_utf16() {
+        bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    std::fs::write(path, bytes)
+}
+
+fn logon_task_registered() -> bool {
+    Command::new("schtasks.exe")
+        .args(["/Query", "/TN", LOGON_TASK])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW.0)
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+fn set_logon_task(on: bool, program: &Path) -> bool {
+    if !on {
+        return Command::new("schtasks.exe")
+            .args(["/Delete", "/TN", LOGON_TASK, "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW.0)
+            .status()
+            .is_ok_and(|s| s.success());
+    }
+    let user = util::sam_user_name();
+    if user.is_empty() {
+        return false;
+    }
+    let xml = logon_task_xml(&user, program);
+    let path = std::env::temp_dir().join(format!("azmuth-logon-{}.xml", std::process::id()));
+    if write_utf16le_bom(&path, &xml).is_err() {
+        return false;
+    }
+    let ok = Command::new("schtasks.exe")
+        .args(["/Create", "/TN", LOGON_TASK, "/XML", &path.to_string_lossy(), "/F"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW.0)
+        .status()
+        .is_ok_and(|s| s.success());
+    let _ = std::fs::remove_file(&path);
+    ok
+}
 
 fn startup_link() -> windows::core::Result<PathBuf> {
     use windows::Win32::UI::Shell::{FOLDERID_Startup, SHGetKnownFolderPath, KF_FLAG_DONT_VERIFY};
@@ -107,9 +222,15 @@ pub fn set_autostart(on: bool) -> Done {
     }
     util::reg_delete(HKEY_CURRENT_USER, APPROVED, APP);
     if on {
-        util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe().display()))
+        let program = exe();
+        let res = util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\" {STARTUP}", program.display()));
+        if res.is_ok() {
+            let _ = set_logon_task(true, &program);
+        }
+        res
     } else {
         util::reg_delete(HKEY_CURRENT_USER, RUN, APP);
+        let _ = set_logon_task(false, &exe());
         Ok(())
     }
 }
@@ -168,11 +289,38 @@ pub fn install() -> Done {
     if from != to {
         // From now on Windows starts the installed copy, not the downloaded one.
         if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some() {
-            util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{path}\""))?;
+            util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{path}\" {STARTUP}"))?;
+            if !startup_disabled() {
+                let _ = set_logon_task(true, &to);
+            }
         }
         Command::new(&to).spawn().map_err(wrong)?;
     }
     Ok(())
+}
+
+/// Keep the instant logon task and `--startup` Run entry in sync for the installed copy.
+pub fn sync_autostart() {
+    if cfg!(feature = "msi") || std::env::var_os("SMOOTH_HOME").is_some() || std::env::var_os("SMOOTH_TEST").is_some() {
+        return;
+    }
+    let to = home().join("azmuth-dock.exe");
+    if !exe().as_os_str().eq_ignore_ascii_case(to.as_os_str()) {
+        return;
+    }
+    if startup_disabled() {
+        let _ = set_logon_task(false, &to);
+        return;
+    }
+    if let Some(current) = util::reg_text(HKEY_CURRENT_USER, RUN, APP) {
+        let wanted = format!("\"{}\" {STARTUP}", to.display());
+        if current != wanted {
+            let _ = util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &wanted);
+        }
+        if !logon_task_registered() {
+            let _ = set_logon_task(true, &to);
+        }
+    }
 }
 
 /// After an update: *Installed apps* in Windows should show the version that is there now.
@@ -498,5 +646,16 @@ mod tests {
         std::fs::remove_file(&link).unwrap();
         std::fs::remove_dir(dir).unwrap();
         unsafe { windows::Win32::System::Com::CoUninitialize() };
+    }
+
+    #[test]
+    fn logon_task_xml_is_valid_and_escaped() {
+        let xml = logon_task_xml(r"AZMUTH\a&b'c", Path::new(r"C:\Users\lhbof\AppData\Local\Programs\Azmuth Dock\azmuth-dock.exe"));
+        assert!(xml.contains("<UserId>AZMUTH\\a&amp;b&apos;c</UserId>"));
+        assert!(xml.contains("<Arguments>--startup</Arguments>"));
+        assert!(xml.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"));
+        assert!(xml.contains("<Priority>5</Priority>"));
+        assert!(xml.contains("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>"));
+        assert!(xml.contains("<Command>C:\\Users\\lhbof\\AppData\\Local\\Programs\\Azmuth Dock\\azmuth-dock.exe</Command>"));
     }
 }
