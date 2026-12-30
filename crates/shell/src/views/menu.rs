@@ -18,6 +18,7 @@ struct Item {
     act: Act,
     bad: bool,
     sub: bool,
+    key: Option<char>,
 }
 const ROW: f32 = 34.0;
 const COMPACT_ROW: f32 = 30.0;
@@ -33,11 +34,63 @@ pub fn question(st: &State, id: &str) -> String {
     };
     tr("Uninstall {}?").replace("{}", &name)
 }
+fn keyed(key: char, glyph: char, label: &str, act: Act) -> Option<Item> {
+    Some(Item { glyph, label: label.into(), act, bad: false, sub: false, key: Some(key) })
+}
+fn sub_keyed(key: char, glyph: char, label: &str, act: Act) -> Option<Item> {
+    Some(Item { glyph, label: label.into(), act, bad: false, sub: true, key: Some(key) })
+}
+
+fn start_items() -> Vec<Option<Item>> {
+    vec![
+        keyed('F', g::APPS, tr("Installed apps"), Act::Url("ms-settings:appsfeatures".into())),
+        keyed('O', g::BOLT, tr("Power options"), Act::Url("ms-settings:powersleep".into())),
+        keyed('V', g::INFO, tr("Event Viewer"), Act::Url("eventvwr.msc".into())),
+        keyed('Y', g::SCREEN, tr("System"), Act::Url("ms-settings:about".into())),
+        keyed('M', g::CPU, tr("Device Manager"), Act::Url("devmgmt.msc".into())),
+        keyed('W', g::ETHERNET, tr("Network Connections"), Act::Url("ms-settings:network".into())),
+        keyed('K', g::DISK, tr("Disk Management"), Act::Url("diskmgmt.msc".into())),
+        keyed('G', g::SHIELD, tr("Computer Management"), Act::Url("compmgmt.msc".into())),
+        keyed('I', g::CODE, tr("Terminal"), Act::Terminal(false)),
+        keyed('A', g::SHIELD, tr("Terminal (Admin)"), Act::Terminal(true)),
+        None,
+        keyed('T', g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
+        keyed('N', g::SETTINGS, tr("Settings"), Act::Url("ms-settings:".into())),
+        keyed('E', g::FOLDER, tr("File Explorer"), Act::Url("explorer.exe".into())),
+        keyed('S', g::SEARCH, tr("Search"), Act::Open(What::Start)),
+        keyed('R', g::PLAY, tr("Run"), Act::RunDialog),
+        None,
+        sub_keyed('U', g::POWER, tr("Shut down or sign out"), Act::Open(What::Menu(Menu::Power))),
+        keyed('D', g::SCREEN, tr("Desktop"), Act::Desktop),
+    ]
+}
+
+fn power_items() -> Vec<Option<Item>> {
+    vec![
+        keyed('L', g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
+        keyed('S', g::MOON, tr("Sleep"), Act::Session(Session::Sleep)),
+        keyed('I', g::SIGN_OUT, tr("Sign out"), Act::Session(Session::SignOut)),
+        None,
+        keyed('R', g::RESTART, tr("Restart"), Act::Session(Session::Restart)),
+        keyed('U', g::POWER, tr("Shut down"), Act::Session(Session::ShutDown)),
+    ]
+}
+
+pub fn shortcut(m: &Menu, key: char) -> Option<Act> {
+    let items = match m {
+        Menu::Start => start_items(),
+        Menu::Power => power_items(),
+        _ => return None,
+    };
+    let key = key.to_ascii_uppercase();
+    items.into_iter().flatten().find(|item| item.key == Some(key)).map(|item| item.act)
+}
+
 fn items(st: &State, sh: &Shared, mut ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
     let monitor = ctx.monitor;
-    let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false, sub: false });
-    let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true, sub: false });
-    let sub = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false, sub: true });
+    let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false, sub: false, key: None });
+    let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true, sub: false, key: None });
+    let sub = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false, sub: true, key: None });
     match m {
         Menu::MediaSources => {
             use smooth_platform::media::source_id;
@@ -252,7 +305,7 @@ fn items(st: &State, sh: &Shared, mut ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
         }
         Menu::Uninstall(id) => {
             // The question comes first, right under the pointer, so a second click hits nothing.
-            let first = Item { glyph: QUESTION, label: question(st, id), act: Act::None, bad: false, sub: false };
+            let first = Item { glyph: QUESTION, label: question(st, id), act: Act::None, bad: false, sub: false, key: None };
             vec![Some(first), None, bad(g::DELETE, tr("Uninstall"), Act::Uninstall(id.clone())), i(g::CLOSE, tr("Cancel"), Act::None)]
         }
         Menu::File(path) => {
@@ -355,35 +408,8 @@ fn items(st: &State, sh: &Shared, mut ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             i(g::CLOCK, tr("Adjust date and time"), Act::Url("ms-settings:dateandtime".into())),
             i(g::SETTINGS, tr("Notification settings"), Act::Url("ms-settings:notifications".into())),
         ],
-        Menu::Start => vec![
-            i(g::APPS, tr("Installed apps"), Act::Url("ms-settings:appsfeatures".into())),
-            i(g::BOLT, tr("Power options"), Act::Url("ms-settings:powersleep".into())),
-            i(g::INFO, tr("Event Viewer"), Act::Url("eventvwr.msc".into())),
-            i(g::SCREEN, tr("System"), Act::Url("ms-settings:about".into())),
-            i(g::CPU, tr("Device Manager"), Act::Url("devmgmt.msc".into())),
-            i(g::ETHERNET, tr("Network Connections"), Act::Url("ms-settings:network".into())),
-            i(g::DISK, tr("Disk Management"), Act::Url("diskmgmt.msc".into())),
-            i(g::SHIELD, tr("Computer Management"), Act::Url("compmgmt.msc".into())),
-            i(g::CODE, tr("Terminal"), Act::Terminal(false)),
-            i(g::SHIELD, tr("Terminal (Admin)"), Act::Terminal(true)),
-            None,
-            i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
-            i(g::SETTINGS, tr("Settings"), Act::Url("ms-settings:".into())),
-            i(g::FOLDER, tr("File Explorer"), Act::Url("explorer.exe".into())),
-            i(g::SEARCH, tr("Search"), Act::Open(What::Start)),
-            i(g::PLAY, tr("Run"), Act::RunDialog),
-            None,
-            sub(g::POWER, tr("Shut down or sign out"), Act::Open(What::Menu(Menu::Power))),
-            i(g::SCREEN, tr("Desktop"), Act::Desktop),
-        ],
-        Menu::Power => vec![
-            i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
-            i(g::MOON, tr("Sleep"), Act::Session(Session::Sleep)),
-            i(g::SIGN_OUT, tr("Sign out"), Act::Session(Session::SignOut)),
-            None,
-            i(g::RESTART, tr("Restart"), Act::Session(Session::Restart)),
-            i(g::POWER, tr("Shut down"), Act::Session(Session::ShutDown)),
-        ],
+        Menu::Start => start_items(),
+        Menu::Power => power_items(),
         Menu::Tray(pid, key) => {
             let (glyph, label) = if st.cfg.bar.tray_pins.contains(key) { (g::UNPIN, tr("Unpin from the bar")) } else { (g::PIN, tr("Pin to the bar")) };
             let mut rows = vec![i(glyph, label, super::quick::toggle_pin(key.clone()))];
@@ -425,7 +451,11 @@ fn items(st: &State, sh: &Shared, mut ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {
     let v = items(st, sh, ctx, m);
     let row = if *m == Menu::Start { COMPACT_ROW } else { ROW };
-    let w = v.iter().flatten().map(|i| sh.measure(&i.label, 13.0, if i.glyph == QUESTION { 600 } else { 400 }, None).0 - if i.glyph == QUESTION { 28.0 } else { 0.0 } + if i.sub { 18.0 } else { 0.0 });
+    let w = v.iter().flatten().map(|i| {
+        sh.measure(&i.label, 13.0, if i.glyph == QUESTION { 600 } else { 400 }, None).0 - if i.glyph == QUESTION { 28.0 } else { 0.0 }
+            + if i.sub { 18.0 } else { 0.0 }
+            + if i.key.is_some() { 24.0 } else { 0.0 }
+    });
     let w = w.fold(120.0, f32::max).min(320.0);
     ((w.ceil() + 68.0).min(ctx.w - 16.0), (v.iter().map(|i| if i.is_some() { row } else { GAP }).sum::<f32>() + 14.0).min(ctx.h - 18.0))
 }
@@ -468,6 +498,11 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
             ui.p.icon(g::RIGHT, q.cut_right(14.0), 11.0, c.dim);
             q.cut_right(4.0);
         }
+        if let Some(ch) = i.key {
+            let mut buf = [0u8; 4];
+            ui.center(ch.encode_utf8(&mut buf), q.cut_right(18.0), 11.5, 500, c.faint);
+            q.cut_right(6.0);
+        }
         ui.text(&i.label, q, 13.0, 400, col);
     }
 }
@@ -491,6 +526,20 @@ mod tests {
         assert!(matches!(&start[17], Some(Item { act: Act::Open(What::Menu(Menu::Power)), sub: true, .. })));
         let power = items(&st, &sh, ctx, &Menu::Power);
         assert_eq!(power.len(), 6);
+        for menu in [&start, &power] {
+            let mut seen = std::collections::HashSet::new();
+            assert!(menu.iter().flatten().all(|item| item.key.is_some_and(|k| k.is_ascii_uppercase() && seen.insert(k))));
+        }
+        assert!(matches!(shortcut(&Menu::Start, 't'), Some(Act::Url(url)) if url == "taskmgr.exe"));
+        assert!(matches!(shortcut(&Menu::Start, 'i'), Some(Act::Terminal(false))));
+        assert!(matches!(shortcut(&Menu::Start, 'a'), Some(Act::Terminal(true))));
+        assert!(matches!(shortcut(&Menu::Start, 'r'), Some(Act::RunDialog)));
+        assert!(matches!(shortcut(&Menu::Start, 'u'), Some(Act::Open(What::Menu(Menu::Power)))));
+        assert!(matches!(shortcut(&Menu::Start, 'd'), Some(Act::Desktop)));
+        for (key, expected) in [('l', Session::Lock), ('s', Session::Sleep), ('i', Session::SignOut), ('r', Session::Restart), ('u', Session::ShutDown)] {
+            assert!(matches!(shortcut(&Menu::Power, key), Some(Act::Session(s)) if s == expected));
+        }
+        assert!(shortcut(&Menu::Bar, 't').is_none());
         assert_eq!(power.iter().flatten().filter(|i| matches!(i.act, Act::Session(_))).count(), 5);
     }
 }

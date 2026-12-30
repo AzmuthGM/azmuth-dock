@@ -27,6 +27,12 @@ pub struct At {
 
 impl App {
     pub fn act(&mut self, a: Act, at: At) {
+        let focus_sub = at.slot == Slot::Menu && matches!(a, Act::Open(What::Menu(_))) && self.focus_menu;
+        let parent_menu = if at.slot == Slot::Menu && matches!(a, Act::Open(What::Menu(Menu::Power))) {
+            self.shown.menu.as_ref().and_then(|p| matches!(p.what, What::Menu(Menu::Start)).then_some((Menu::Start, p.monitor, p.from)))
+        } else {
+            None
+        };
         // A menu is gone once something was chosen from it.
         if at.slot == Slot::Menu {
             self.close_menu();
@@ -61,7 +67,11 @@ impl App {
                 if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| grows_from(&self.st, p) != Some(i))) {
                     self.close(false);
                 }
-                self.open_menu(What::Menu(m), at.monitor, at.x, at.y)
+                self.open_menu(What::Menu(m), at.monitor, at.x, at.y);
+                if focus_sub {
+                    self.focus_menu = true;
+                }
+                self.menu_back = parent_menu;
             }
             // It must not take the keyboard from whatever the screenshot is for.
             Act::Open(What::Shot) => self.open_soft(What::Shot, at.monitor, at.from),

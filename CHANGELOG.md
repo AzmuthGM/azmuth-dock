@@ -1,5 +1,23 @@
 # Changes
 
+## 1.4.4 — Win+X keyboard shortcuts & submenu navigation
+
+### English
+
+- The Win+X menu shows single-letter shortcuts. Use arrow keys, Home and End to move, Enter to open, and Left or Backspace to return from the power submenu.
+
+### Tiếng Việt
+
+- Menu Win+X hiển thị các phím tắt một chữ cái. Dùng phím mũi tên, Home và End để di chuyển, Enter để mở, và mũi tên trái hoặc Backspace để quay lại từ menu nguồn.
+
+### Polski
+
+- Menu Win+X pokazuje jednoliterowe skróty. Użyj strzałek, Home i End do nawigacji, Enter do otwierania, a strzałki w lewo lub Backspace do powrotu z menu zasilania.
+
+---
+
+[Portable EXE](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.4/azmuth-dock.exe) · [Windows MSI](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.4/Azmuth-Dock-1.4.4-x64.msi)
+
 ## 1.4.3 — Windows 11 Start right-click (Win+X) menu
 
 ### English

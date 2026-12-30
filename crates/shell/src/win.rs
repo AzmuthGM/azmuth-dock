@@ -35,7 +35,7 @@ pub enum Ev {
     Wheel(isize, i32, i32, i32),
     Pan(isize, Pan),
     StartTouch(isize, Touch, i32, i32),
-    Key(u16),
+    Key(u16, bool),
     Shortcut(u8),
     Char(char),
     /// A Windows IME composition and any text it committed.
@@ -286,7 +286,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             }
             WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
             WM_KEYDOWN | WM_SYSKEYDOWN => {
-                push(Ev::Key(w.0 as u16));
+                // Bit 30 is set if the key was already down before this message.
+                push(Ev::Key(w.0 as u16, (l.0 & (1 << 30)) != 0));
                 // Alt+F4 must reach nobody, F10 must not open a menu.
                 if m == WM_KEYDOWN {
                     return LRESULT(0);

@@ -195,6 +195,8 @@ pub struct App {
     pub turned: i32,
     pub grab: crate::input::Grab,
     pub focus_tray: bool,
+    pub focus_menu: bool,
+    pub menu_back: Option<(Menu, isize, Rect)>,
     pub focus: Option<(isize, Slot, Place)>,
     /// What the place with the focus is called.
     pub focus_name: String,
@@ -312,6 +314,8 @@ impl App {
             turned: 0,
             grab: crate::input::Grab::None,
             focus_tray: false,
+            focus_menu: false,
+            menu_back: None,
             focus: None,
             focus_name: String::new(),
             soft: false,
@@ -2036,12 +2040,15 @@ impl App {
         self.st.drafts.remove(&Field::WifiPassword);
     }
     pub fn close_menu(&mut self) {
+        self.focus_menu = false;
+        self.menu_back = None;
         if self.shown.menu.take().is_some() {
             self.focus = None;
             self.dirty |= topic::VIEW;
         }
     }
     pub fn open_menu(&mut self, what: What, monitor: isize, x: f32, y: f32) {
+        self.menu_back = None;
         self.clear_tray_menu();
         self.clear_volume_hud();
         self.shown.tip = None;

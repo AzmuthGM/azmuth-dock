@@ -91,7 +91,7 @@ impl App {
             Ev::Wheel(h, d, x, y) => self.wheel(h, d, x, y),
             Ev::Pan(h, pan) => self.pan(h, pan),
             Ev::StartTouch(h, phase, x, y) => self.start_touch(h, phase, x, y),
-            Ev::Key(k) => self.key_down(k),
+            Ev::Key(k, repeat) => self.key_down(k, repeat),
             Ev::Char(c) => self.typed(c),
             Ev::Ime { composition, result } => self.ime(composition, result),
             _ => {}
@@ -1213,7 +1213,7 @@ impl App {
 
     // The keyboard.
 
-    fn key_down(&mut self, k: u16) {
+    fn key_down(&mut self, k: u16, repeat: bool) {
         let k = VIRTUAL_KEY(k);
         if k == VK_ESCAPE && (matches!(self.grab, Grab::App { .. } | Grab::Tray { .. } | Grab::Island | Grab::Row(..) | Grab::Start(_)) || self.pressed_tile().is_some()) {
             win::capture(None);
@@ -1231,6 +1231,17 @@ impl App {
             return;
         }
         let menu = self.shown.menu.is_some();
+        if menu && !repeat && !ctrl && !win::held(VK_MENU) && (0x41..=0x5A).contains(&k.0) {
+            let shortcut = self.shown.menu.as_ref().and_then(|p| {
+                let What::Menu(m) = &p.what else { return None };
+                let act = crate::views::menu::shortcut(m, (k.0 as u8) as char)?;
+                Some((act, At { monitor: p.monitor, slot: Slot::Menu, from: p.from, x: p.from.x, y: p.from.y }))
+            });
+            if let Some((act, at)) = shortcut {
+                self.focus_menu = matches!(act, Act::Open(What::Menu(_)));
+                return self.act(act, at);
+            }
+        }
         let searching = self.panel() == Some(&What::Start) && !self.st.draft(Field::Search).trim().is_empty();
         match k {
             VK_ESCAPE if !self.st.ime.is_empty() => {
@@ -1275,6 +1286,27 @@ impl App {
             _ if self.clips_key(k, ctrl) => return,
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
+            VK_HOME if menu => return self.jump_menu(false),
+            VK_END if menu => return self.jump_menu(true),
+            VK_RIGHT if menu => {
+                if !repeat
+                    && self
+                        .focus
+                        .filter(|f| f.1 == Slot::Menu)
+                        .is_some_and(|(w, slot, p)| self.index(w).and_then(|n| self.screens[n].spot(slot, p)).is_some_and(|(s, _)| matches!(&s.act, Act::Open(What::Menu(_)))))
+                {
+                    self.press_focus(false);
+                }
+                return;
+            }
+            VK_LEFT | VK_BACK if menu => {
+                if let (false, Some((parent, monitor, from))) = (repeat, self.menu_back.clone()) {
+                    self.focus_menu = true;
+                    self.open_menu(What::Menu(parent), monitor, from.x, from.y);
+                }
+                return;
+            }
+            VK_RETURN | VK_SPACE if menu && (repeat || self.focus.is_none()) => return,
             VK_UP | VK_DOWN if searching && self.focus.is_none() => {
                 let n = self.st.results.len().min(crate::views::start::ROWS);
                 if n > 0 {
@@ -1331,6 +1363,14 @@ impl App {
         let n = self.screens.iter().position(|s| s.m.id == p.monitor)?;
         let slot = [Slot::Menu, Slot::Sheet, Slot::Pop].into_iter().find(|s| self.screens[n].surface(*s).is_some());
         Some((n, slot.or_else(|| crate::overlay::grows_from(&self.st, &p.what).map(Slot::Bar))?))
+    }
+    fn jump_menu(&mut self, last: bool) {
+        let Some((n, Slot::Menu)) = self.front() else { return };
+        let Some(s) = self.screens[n].surface(Slot::Menu) else { return };
+        let all = s.page.order();
+        if let Some(&p) = if last { all.last() } else { all.first() } {
+            self.focus_on(n, Slot::Menu, p);
+        }
     }
     /// Move the focus along the reading order.
     fn step(&mut self, by: isize) {
@@ -1419,6 +1459,9 @@ impl App {
             }
         }
         let act = if menu { s.alt } else { s.act };
+        if slot == Slot::Menu && matches!(act, Act::Open(What::Menu(_))) {
+            self.focus_menu = true;
+        }
         let (x, y) = if matches!(act, Act::Tray(_) | Act::TrayMenu(_)) { r.center_point() } else { (r.x, r.bottom()) };
         self.act(act, At { monitor: self.screens[n].m.id, slot, from: r, x, y });
     }
@@ -1455,7 +1498,9 @@ impl App {
             self.hover = None;
         }
         self.restore_start_focus();
-        if std::mem::take(&mut self.focus_tray) && matches!(self.panel(), Some(What::Quick(Quick::Main) | What::Overflow)) && self.shown.menu.is_none() {
+        if std::mem::take(&mut self.focus_menu) && self.shown.menu.is_some() {
+            self.jump_menu(false);
+        } else if std::mem::take(&mut self.focus_tray) && matches!(self.panel(), Some(What::Quick(Quick::Main) | What::Overflow)) && self.shown.menu.is_none() {
             if let Some((n, slot)) = self.front() {
                 let p = self.screens[n].surface(slot).and_then(|s| first_tray(s.page.order().into_iter().filter_map(|p| Some((p, &s.page.spot(p)?.act)))));
                 if let Some(p) = p {
@@ -1519,6 +1564,7 @@ impl App {
                         let bar = &self.st.cfg.bar;
                         let x = s.island(Island::Apps).map_or(24.0, |r| r.x + bar.geometry.padding as f32 + bar.start_slot() / 2.0);
                         let y = if self.st.edge(monitor) == smooth_core::config::Edge::Bottom { s.ctx.h - 1.0 } else { 1.0 };
+                        self.focus_menu = true;
                         self.open_menu(what, monitor, x, y);
                     }
                 }
