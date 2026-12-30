@@ -151,6 +151,13 @@ pub(super) fn bar(f: &mut Flow, st: &State, ctx: Ctx) {
                     ui.center(&layout.region, a, 10.0, 500, ui.c.dim);
                 }
             });
+            if let Some(mode) = st.keyboards.ime_mode {
+                f.add(if compact { 24.0 } else { 28.0 }, |ui, r| {
+                    let s = button(ui, r, tr("Input mode"), mode, Act::ToggleImeMode, Menu::Bar);
+                    s.alt = Act::Toggle(What::Keyboard);
+                    ui.center(mode, r, 13.0, 600, ui.c.text);
+                });
+            }
         }
         if item == StatusItem::Network && cfg.network {
             f.add(cell, |ui, r| {

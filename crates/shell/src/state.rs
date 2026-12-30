@@ -276,6 +276,7 @@ pub enum Act {
     Mode(os::power::Mode),
     Plan(u128),
     Keyboard(os::keyboard::Profile),
+    ToggleImeMode,
     TouchKeyboard,
     Desktop,
     WindowsNotifications,
@@ -380,6 +381,15 @@ impl Update {
     /// A version newer than this one.
     pub fn newer(&self) -> Option<&Release> {
         self.release.as_ref().filter(|r| r.version > Version::own())
+    }
+    /// What to display in What's new: a newer or matching GitHub release,
+    /// falling back to the bundled notes for the running version.
+    pub fn shown(&self) -> Option<&Release> {
+        let own = Version::own();
+        match &self.release {
+            Some(r) if r.version >= own => Some(r),
+            _ => smooth_core::release::own().or(self.release.as_ref()),
+        }
     }
     pub fn busy(&self) -> bool {
         matches!(self.stage, Stage::Fetching(_) | Stage::Ready)

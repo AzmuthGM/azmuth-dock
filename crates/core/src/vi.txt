@@ -1012,3 +1012,4 @@ File Explorer = File Explorer
 Run = Chạy
 Shut down or sign out = Tắt máy hoặc đăng xuất
 Desktop = Màn hình nền
+Input mode = Chế độ gõ

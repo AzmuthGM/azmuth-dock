@@ -6,6 +6,7 @@ use windows::Win32::Globalization::*;
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Registry::{RegCloseKey, RegEnumValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_DWORD};
 use windows::Win32::System::WinRT::IInputPaneInterop;
+use windows::Win32::UI::Input::Ime::ImmGetDefaultIMEWnd;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardLayout, GetKeyboardLayoutList, LoadKeyboardLayoutW, ACTIVATE_KEYBOARD_LAYOUT_FLAGS, HKL, KLF_NOTELLSHELL, KLF_SUBSTITUTE_OK};
 use windows::Win32::UI::TextServices::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -225,7 +226,7 @@ fn layout_from_klid(handle: isize, language: u16, klid: u32) -> Layout {
 
 fn reg_multi_sz(root: HKEY, path: &str, name: &str) -> Vec<String> {
     let Some(bytes) = reg_bytes(root, path, name) else { return vec![] };
-    let units: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
     units.split(|&u| u == 0).filter(|s| !s.is_empty()).map(String::from_utf16_lossy).collect()
 }
 
@@ -369,24 +370,96 @@ fn default_tip(lang: u16) -> Option<(GUID, GUID)> {
     }
 }
 
+const WM_IME_CTRL: u32 = 0x0283;
+const IMC_GETCONVERSIONMODE: usize = 0x0001;
+const IMC_SETCONVERSIONMODE: usize = 0x0002;
+const IMC_GETOPENSTATUS: usize = 0x0005;
+const IMC_SETOPENSTATUS: usize = 0x0006;
+const IME_CMODE_NATIVE: usize = 0x0001;
+
+fn ime_control(ime_wnd: HWND, cmd: usize, data: isize) -> Option<usize> {
+    if ime_wnd.is_invalid() {
+        return None;
+    }
+    let mut result = 0usize;
+    let ok = unsafe { SendMessageTimeoutW(ime_wnd, WM_IME_CTRL, WPARAM(cmd), LPARAM(data), SEND_MESSAGE_TIMEOUT_FLAGS(SMTO_ABORTIFHUNG.0 | SMTO_BLOCK.0), 60, Some(&mut result)) };
+    (ok.0 != 0).then_some(result)
+}
+
+fn cjk_mode_label(lang: u16, is_tip: bool, native: bool) -> Option<&'static str> {
+    if !is_tip {
+        return None;
+    }
+    match lang & 0x03ff {
+        0x04 => Some(if native { "中" } else { "英" }),
+        0x11 => Some(if native { "あ" } else { "A" }),
+        0x12 => Some(if native { "가" } else { "A" }),
+        _ => None,
+    }
+}
+
+fn query_ime_mode(window: isize, lang: u16, is_tip: bool) -> Option<&'static str> {
+    let primary = lang & 0x03ff;
+    if !is_tip || window == 0 || !matches!(primary, 0x04 | 0x11 | 0x12) {
+        return None;
+    }
+    let ime_wnd = unsafe { ImmGetDefaultIMEWnd(focus_window(window)) };
+    let open = ime_control(ime_wnd, IMC_GETOPENSTATUS, 0)? != 0;
+    let native = if primary == 0x11 { open } else { open && (ime_control(ime_wnd, IMC_GETCONVERSIONMODE, 0).unwrap_or(IME_CMODE_NATIVE) & IME_CMODE_NATIVE != 0) };
+    cjk_mode_label(lang, true, native)
+}
+
+/// Toggle the active CJK IME between native and English/alphanumeric input.
+pub fn toggle_ime_mode(window: isize) -> bool {
+    if window == 0 {
+        return false;
+    }
+    let primary = (current(window) as u16) & 0x03ff;
+    if !matches!(primary, 0x04 | 0x11 | 0x12) {
+        return false;
+    }
+    let ime_wnd = unsafe { ImmGetDefaultIMEWnd(focus_window(window)) };
+    let Some(open) = ime_control(ime_wnd, IMC_GETOPENSTATUS, 0) else { return false };
+    let conv = ime_control(ime_wnd, IMC_GETCONVERSIONMODE, 0).unwrap_or(IME_CMODE_NATIVE);
+    if primary == 0x11 {
+        let next_open = usize::from(open == 0);
+        if next_open != 0 && (conv & IME_CMODE_NATIVE) == 0 {
+            let _ = ime_control(ime_wnd, IMC_SETCONVERSIONMODE, (conv | IME_CMODE_NATIVE) as isize);
+        }
+        ime_control(ime_wnd, IMC_SETOPENSTATUS, next_open as isize).is_some()
+    } else {
+        let native = open != 0 && (conv & IME_CMODE_NATIVE != 0);
+        if native {
+            ime_control(ime_wnd, IMC_SETCONVERSIONMODE, (conv & !IME_CMODE_NATIVE) as isize).is_some()
+        } else {
+            if open == 0 {
+                let _ = ime_control(ime_wnd, IMC_SETOPENSTATUS, 1);
+            }
+            ime_control(ime_wnd, IMC_SETCONVERSIONMODE, (conv | IME_CMODE_NATIVE) as isize).is_some()
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Keyboards {
     pub layouts: Vec<Layout>,
     pub active: usize,
-    state_key: (isize, GUID),
+    pub ime_mode: Option<&'static str>,
+    state_key: (isize, GUID, Option<&'static str>),
 }
 impl Keyboards {
     pub fn selected(&self) -> Option<&Layout> {
         self.layouts.get(self.active)
     }
 
-    /// Refresh labels only on a layout or TIP profile change, or when the picker opens.
+    /// Refresh labels only on a layout, TIP profile or IME mode change, or when the picker opens.
     pub fn refresh(&mut self, window: isize, force: bool) -> bool {
         let handle = current(window);
         let active_tsf = if handle == 0 { active_tsf_profile() } else { None };
         let lang = if handle != 0 { handle as u16 } else { active_tsf.map_or(0, |(l, _, _)| l) };
         let tip = active_tsf.filter(|(_, c, _)| *c != GUID::zeroed()).map(|(_, c, id)| (c, id)).or_else(|| (lang != 0).then(|| default_tip(lang)).flatten());
-        let key = (handle, tip.map_or(GUID::zeroed(), |(_, id)| id));
+        let mode = query_ime_mode(window, lang, tip.is_some());
+        let key = (handle, tip.map_or(GUID::zeroed(), |(_, id)| id), mode);
         if !force && self.state_key == key && !self.layouts.is_empty() {
             return false;
         }
@@ -409,9 +482,13 @@ impl Keyboards {
                     0
                 }
             });
-        let changed = self.active != active || self.layouts != layouts;
+        let selected_tip = layouts.get(active).is_some_and(|l| l.profile.class != GUID::zeroed());
+        let mode = if selected_tip { mode } else { None };
+        self.state_key.2 = mode;
+        let changed = self.active != active || self.ime_mode != mode || self.layouts != layouts;
         self.layouts = layouts;
         self.active = active;
+        self.ime_mode = mode;
         changed
     }
 }
@@ -506,5 +583,17 @@ mod tests {
         assert_eq!(tip_badge("Microsoft Wubi", "CN"), "Wubi");
         assert_eq!(tip_badge("Microsoft IME", "JP"), "JP");
         assert_eq!(tip_badge("US", "US"), "US");
+    }
+
+    #[test]
+    fn cjk_mode_labels_only_apply_to_cjk_input_methods() {
+        assert_eq!(cjk_mode_label(0x0804, true, true), Some("中"));
+        assert_eq!(cjk_mode_label(0x0804, true, false), Some("英"));
+        assert_eq!(cjk_mode_label(0x0411, true, true), Some("あ"));
+        assert_eq!(cjk_mode_label(0x0411, true, false), Some("A"));
+        assert_eq!(cjk_mode_label(0x0412, true, true), Some("가"));
+        assert_eq!(cjk_mode_label(0x0412, true, false), Some("A"));
+        assert_eq!(cjk_mode_label(0x042A, true, true), None);
+        assert_eq!(cjk_mode_label(0x0804, false, true), None);
     }
 }

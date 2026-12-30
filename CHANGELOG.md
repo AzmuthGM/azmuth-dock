@@ -1,5 +1,26 @@
 # Changes
 
+## 1.4.6 — IME mode toggle & bundled release notes
+
+### English
+
+- Show the active CJK IME input mode (`中 / 英`, `あ / A`, `가 / A`) next to the taskbar language button and click it to toggle directly in the active window.
+- Bundle the current version's localized release notes into the app so What's new opens immediately in the active language even offline, and add a shortcut in Settings → About.
+
+### Tiếng Việt
+
+- Hiển thị trạng thái chế độ gõ IME (`中 / 英`, `あ / A`, `가 / A`) ngay cạnh nút ngôn ngữ trên thanh trạng thái và bấm trực tiếp để chuyển nhanh trong cửa sổ đang dùng.
+- Nhúng sẵn ghi chú cập nhật đa ngôn ngữ của phiên bản hiện tại vào ứng dụng để mục Có gì mới luôn mở tức thì đúng phiên bản bằng tiếng Việt (kể cả khi mất mạng) và thêm nút mở trong Cài đặt → Giới thiệu.
+
+### Polski
+
+- Wyświetlanie trybu wprowadzania IME (`中 / 英`, `あ / A`, `가 / A`) obok przycisku języka na pasku zadań z przełączaniem jednym kliknięciem w aktywnym oknie.
+- Wbudowanie wielojęzycznych informacji o bieżącej wersji w aplikację, dzięki czemu okno nowości działa także offline i ma szybki przycisk w Ustawienia → Informacje.
+
+---
+
+[Portable EXE](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.6/azmuth-dock.exe) · [Windows MSI](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.6/Azmuth-Dock-1.4.6-x64.msi)
+
 ## 1.4.5 — Accurate input method switching & badges
 
 ### English

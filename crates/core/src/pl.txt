@@ -1003,3 +1003,4 @@ File Explorer = Eksplorator plików
 Run = Uruchom
 Shut down or sign out = Zamknij lub wyloguj się
 Desktop = Pulpit
+Input mode = Tryb wprowadzania

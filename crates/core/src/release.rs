@@ -3,9 +3,12 @@ use crate::config::Lang;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
+use std::sync::OnceLock;
 
 /// Where releases come from.
 pub const REPO: &str = "AzmuthGM/azmuth-dock";
+/// Bundled changelog for offline / immediate "What's new" notes.
+const CHANGELOG: &str = include_str!("../../../CHANGELOG.md");
 /// The file of a release that is the program.
 const FILE: &str = "azmuth-dock.exe";
 /// Nothing this program has a reason to be bigger than.
@@ -63,6 +66,43 @@ impl Release {
             .or_else(|| self.localized.iter().find(|(_, n)| !n.is_empty()))
             .map_or(self.notes.as_slice(), |(_, n)| n.as_slice())
     }
+}
+
+/// Extract the Markdown body of a single `## X.Y.Z` section from `CHANGELOG.md`.
+fn changelog_section(md: &str, target: Version) -> Option<String> {
+    let mut active = false;
+    let mut out = String::new();
+    for line in md.lines() {
+        if let Some(rest) = line.strip_prefix("## ") {
+            if active {
+                break;
+            }
+            let token = rest.split_whitespace().next().unwrap_or("");
+            active = Version::parse(token) == Some(target);
+            continue;
+        }
+        if active {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    (!out.trim().is_empty()).then_some(out)
+}
+
+/// Release metadata and localized notes bundled for `v` from `CHANGELOG.md`.
+pub fn bundled(v: Version) -> Option<Release> {
+    let section = changelog_section(CHANGELOG, v)?;
+    let (notes, localized) = parse_notes(&section);
+    if notes.is_empty() && localized.is_empty() {
+        return None;
+    }
+    Some(Release { version: v, notes, localized, url: String::new(), api: String::new(), size: 0, sum: String::new(), page: format!("https://github.com/{REPO}/releases/tag/v{v}") })
+}
+
+/// Bundled release notes for the version currently running.
+pub fn own() -> Option<&'static Release> {
+    static OWN: OnceLock<Option<Release>> = OnceLock::new();
+    OWN.get_or_init(|| bundled(Version::own())).as_ref()
 }
 
 /// The answer of `/repos/…/releases/latest`. A release that lacks anything needed to check the file is none.
@@ -283,6 +323,16 @@ mod tests {
         let long = answer(|v| v["body"] = format!("### English\n{}### Tiếng Việt\n- Bản dịch", "- Updates\n".repeat(65)).into()).unwrap();
         assert_eq!(long.notes_for(Lang::En).len(), 60);
         assert_eq!(long.notes_for(Lang::Vi), [Note::Item("Bản dịch".into())]);
+    }
+
+    #[test]
+    fn bundled_own_release_has_localized_notes() {
+        let r = own().expect("current version should have a CHANGELOG.md section");
+        assert_eq!(r.version, Version::own());
+        assert!(!r.notes_for(Lang::En).is_empty());
+        assert!(!r.notes_for(Lang::Vi).is_empty());
+        assert!(!r.notes_for(Lang::Pl).is_empty());
+        assert!(r.page.ends_with(&format!("/v{}", Version::own())));
     }
 
     /// Whatever cannot be checked, or comes from somewhere else, is not offered.

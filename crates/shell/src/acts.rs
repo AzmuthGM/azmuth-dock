@@ -394,6 +394,17 @@ impl App {
                 }
                 self.schedule_keyboard_refresh();
             }
+            Act::ToggleImeMode => {
+                let mut target = wins::foreground();
+                if self.screens.iter().any(|s| s.input == target) {
+                    target = self.before();
+                }
+                if target == 0 {
+                    target = self.st.active;
+                }
+                let _ = smooth_platform::keyboard::toggle_ime_mode(target);
+                self.schedule_keyboard_refresh();
+            }
             Act::TouchKeyboard => {
                 let input = self.screen(at.monitor).map(|s| s.input).unwrap_or_default();
                 self.close(true);
