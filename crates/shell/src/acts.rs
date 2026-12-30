@@ -431,6 +431,20 @@ impl App {
                     }
                 });
             }
+            Act::Terminal(admin) => {
+                self.expect();
+                self.close(false);
+                util::thread("open", move || {
+                    util::open_terminal(admin);
+                });
+            }
+            Act::RunDialog => {
+                self.expect();
+                self.close(false);
+                util::thread("open", || {
+                    util::open_run_dialog();
+                });
+            }
             Act::Reveal(p) => {
                 self.expect();
                 self.close(false);

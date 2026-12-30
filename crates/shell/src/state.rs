@@ -81,6 +81,7 @@ pub enum Menu {
     Volume,
     Battery,
     Clock,
+    Start,
     Power,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
@@ -283,6 +284,8 @@ pub enum Act {
     Wallpaper(String),
     ScreenDay(i64),
     Url(String),
+    Terminal(bool),
+    RunDialog,
     Reveal(String),
     Copy(String),
     Town(Town),

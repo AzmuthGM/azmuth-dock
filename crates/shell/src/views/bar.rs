@@ -829,7 +829,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         let a = r.center((r.w - 2.0).min(42.0), r.h - 4.0);
         ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw: Drawn::Mark(ui.st.icon("logo:azmuth")), magnify: true });
         let s = ui.spot(a, tr("Start"), 11.0, Act::Toggle(What::Start));
-        s.alt = Act::Open(What::Menu(Menu::Power));
+        s.alt = Act::Open(What::Menu(Menu::Start));
         s.pic = Some(START.into());
     });
     let tasks = st.tasks_on(ctx.monitor);

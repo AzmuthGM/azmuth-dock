@@ -1,5 +1,23 @@
 # Changes
 
+## 1.4.3 — Windows 11 Start right-click (Win+X) menu
+
+### English
+
+- Right-click Start or press Win+X to open a compact Windows 11-style menu with system tools, Terminal, Run and power actions.
+
+### Tiếng Việt
+
+- Nhấp chuột phải vào Start hoặc nhấn Win+X để mở menu kiểu Windows 11, có các công cụ hệ thống, Terminal, hộp thoại Chạy và tùy chọn nguồn.
+
+### Polski
+
+- Kliknij Start prawym przyciskiem lub naciśnij Win+X, aby otworzyć menu w stylu Windows 11 z narzędziami systemowymi, Terminalem, poleceniem Uruchom i opcjami zasilania.
+
+---
+
+[Portable EXE](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.3/azmuth-dock.exe) · [Windows MSI](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.3/Azmuth-Dock-1.4.3-x64.msi)
+
 ## 1.4.2 — Localized update notes & CI polish
 
 ### English

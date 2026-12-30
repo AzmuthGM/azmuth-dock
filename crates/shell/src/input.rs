@@ -1509,6 +1509,20 @@ impl App {
                     toggle(self, What::Start)
                 }
             }
+            Key::StartMenu => {
+                let what = What::Menu(Menu::Start);
+                if self.shown.menu.as_ref().is_some_and(|p| p.what == what) {
+                    self.close_menu();
+                } else {
+                    let monitor = self.here();
+                    if let Some(s) = self.screen(monitor) {
+                        let bar = &self.st.cfg.bar;
+                        let x = s.island(Island::Apps).map_or(24.0, |r| r.x + bar.geometry.padding as f32 + bar.start_slot() / 2.0);
+                        let y = if self.st.edge(monitor) == smooth_core::config::Edge::Bottom { s.ctx.h - 1.0 } else { 1.0 };
+                        self.open_menu(what, monitor, x, y);
+                    }
+                }
+            }
             Key::Search => toggle(self, What::Start),
             Key::Clips => toggle(self, What::Clips),
             Key::Quick => toggle(self, What::Quick(Quick::Main)),

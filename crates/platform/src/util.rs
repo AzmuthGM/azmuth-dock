@@ -278,6 +278,19 @@ pub fn monitor_at(x: i32, y: i32) -> isize {
 pub fn open(target: &str) -> bool {
     run(target, "", false)
 }
+/// Open Windows Terminal when installed, otherwise fall back to PowerShell.
+pub fn open_terminal(admin: bool) -> bool {
+    let alias = std::env::var_os("LOCALAPPDATA").map(|base| std::path::PathBuf::from(base).join(r"Microsoft\WindowsApps\wt.exe"));
+    let paths = std::env::var_os("PATH");
+    let terminal = alias.into_iter().chain(paths.iter().flat_map(std::env::split_paths).map(|dir| dir.join("wt.exe"))).find(|path| std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_dir()));
+    run(terminal.as_deref().and_then(std::path::Path::to_str).unwrap_or("powershell.exe"), "", admin)
+}
+
+/// Open the native Windows Run dialog (Win+R).
+pub fn open_run_dialog() -> bool {
+    run("explorer.exe", "shell:::{2559a1f3-21d7-11d4-bdaf-00c04f60b9f0}", false)
+}
+
 /// Prefer the Spotify desktop URI and keep the web player as a fallback.
 pub fn open_spotify(uri: &str) -> bool {
     if open(uri) {
