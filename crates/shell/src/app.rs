@@ -674,6 +674,7 @@ impl App {
             Tick::Windows => {
                 self.windows();
                 self.look_around();
+                self.check_space();
             }
             Tick::Passing => {
                 if let Some(p) = self.passing.take() {
@@ -861,7 +862,12 @@ impl App {
                 self.after(Tick::Display, 400);
             }
             Ev::Display => self.after(Tick::Display, 400),
-            Ev::WorkArea => self.after(Tick::Look, 250),
+            Ev::WorkArea => {
+                for s in &mut self.screens {
+                    s.work_area_changed();
+                }
+                self.after(Tick::Look, 120);
+            }
             Ev::Resumed => {
                 self.stats_epoch = self.stats_epoch.wrapping_add(1);
                 self.stats_need = Demand::default();
@@ -1548,8 +1554,8 @@ impl App {
     /// Keep maximised windows off the bar, or keep an eye on whether they reach it.
     fn reserve(&mut self) {
         let c = &self.st.cfg;
-        wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
         let on = self.replacing_taskbar() && self.explorer.is_some() && c.bar.reserve_space && c.bar.hide == Hide::Never;
+        wins::FOLLOW.store(c.bar.hide == Hide::Covered || on, Relaxed);
         for s in &mut self.screens {
             s.reserve(&self.st, on);
         }

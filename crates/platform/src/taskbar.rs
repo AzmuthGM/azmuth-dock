@@ -223,12 +223,13 @@ pub struct Strip {
     message: u32,
     wanted: Option<Bounds>,
     pending: Arc<AtomicBool>,
+    needs_register: Arc<AtomicBool>,
     check_at: Option<Instant>,
     retries: usize,
 }
 impl Strip {
     pub fn new(hwnd: isize, message: u32) -> Strip {
-        Strip { hwnd, message, wanted: None, pending: Arc::default(), check_at: None, retries: 0 }
+        Strip { hwnd, message, wanted: None, pending: Arc::default(), needs_register: Arc::default(), check_at: None, retries: 0 }
     }
     pub fn set(&mut self, m: &crate::util::Monitor, top: bool, height: i32) {
         let wanted = Bounds::new(m, top, height);
@@ -268,23 +269,29 @@ impl Strip {
         false
     }
 
+    pub fn work_area_changed(&mut self) {
+        if !self.pending.load(SeqCst) && self.retries > 0 {
+            self.retries = 0;
+            self.check_at = None;
+        }
+    }
+
     fn place(&mut self, wanted: Bounds, register: bool) {
-        // Slider changes can queue many sizes while Explorer is busy. The newest wins.
+        // Slider changes can queue many sizes while Explorer is busy. The newest wins,
+        // but a superseded placement must not discard a pending registration.
         self.pending.store(false, SeqCst);
         self.pending = Arc::new(AtomicBool::new(true));
+        if register {
+            self.needs_register.store(true, SeqCst);
+        }
         let pending = self.pending.clone();
+        let needs_register = self.needs_register.clone();
         let (hwnd, message) = (self.hwnd, self.message);
         self.check_at = Some(Instant::now() + Duration::from_millis([300, 1000, 4000, 15000][self.retries]));
         ask(move || {
-            // The next size still needs this registration if it supersedes the first placement.
-            if register {
-                let mut d = data(crate::util::hwnd(hwnd));
-                d.uCallbackMessage = message;
-                unsafe { SHAppBarMessage(ABM_NEW, &mut d) };
-            }
             if pending.load(SeqCst) {
-                let r = wanted.rect;
-                send_out([hwnd as i64, wanted.edge as i64, r.left as i64, r.top as i64, r.right as i64, r.bottom as i64]);
+                let register = needs_register.swap(false, SeqCst);
+                send_out(StripOp::Set { hwnd, message, bounds: wanted, register });
                 pending.store(false, SeqCst);
             }
         });
@@ -295,7 +302,7 @@ impl Drop for Strip {
         self.pending.store(false, SeqCst);
         let h = self.hwnd;
         ask(move || {
-            unsafe { SHAppBarMessage(ABM_REMOVE, &mut data(crate::util::hwnd(h))) };
+            send_out(StripOp::Remove { hwnd: h });
         });
     }
 }
@@ -306,9 +313,57 @@ pub const PLACE: &str = "--strip";
 /// Windows gives the rectangle of a strip to the process that owns `Shell_TrayWnd`, in shared memory. But where our tray
 /// host is in front that is ourselves, and to its own process it gives a mere address, which means nothing to Explorer when
 /// the host passes it on. So another process has to ask.
-fn send_out(strip: [i64; 6]) {
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum StripOp {
+    Set { hwnd: isize, message: u32, bounds: Bounds, register: bool },
+    Remove { hwnd: isize },
+}
+
+fn format_strip_args(op: StripOp) -> Vec<String> {
+    match op {
+        StripOp::Set { hwnd, message, bounds: Bounds { edge, rect }, register } => vec![
+            "set".into(),
+            hwnd.to_string(),
+            message.to_string(),
+            edge.to_string(),
+            rect.left.to_string(),
+            rect.top.to_string(),
+            rect.right.to_string(),
+            rect.bottom.to_string(),
+            u8::from(register).to_string(),
+        ],
+        StripOp::Remove { hwnd } => vec!["remove".into(), hwnd.to_string()],
+    }
+}
+
+fn parse_strip_args(args: &[String]) -> Option<StripOp> {
+    match args {
+        [op, hwnd] if op == "remove" => {
+            let hwnd = hwnd.parse().ok()?;
+            (hwnd != 0).then_some(StripOp::Remove { hwnd })
+        }
+        [op, hwnd, message, edge, left, top, right, bottom, register] if op == "set" => {
+            let (hwnd, message, edge) = (hwnd.parse().ok()?, message.parse().ok()?, edge.parse().ok()?);
+            let rect = RECT { left: left.parse().ok()?, top: top.parse().ok()?, right: right.parse().ok()?, bottom: bottom.parse().ok()? };
+            let register = match register.as_str() {
+                "0" => false,
+                "1" => true,
+                _ => return None,
+            };
+            (hwnd != 0 && message != 0 && matches!(edge, ABE_TOP | ABE_BOTTOM) && rect.left < rect.right && rect.top < rect.bottom).then_some(StripOp::Set {
+                hwnd,
+                message,
+                bounds: Bounds { edge, rect },
+                register,
+            })
+        }
+        _ => None,
+    }
+}
+
+fn send_out(strip: StripOp) {
     let Ok(exe) = std::env::current_exe() else { return };
-    let Ok(mut child) = Command::new(exe).arg(PLACE).args(strip.map(|n| n.to_string())).creation_flags(CREATE_NO_WINDOW.0).spawn() else { return };
+    let Ok(mut child) = Command::new(exe).arg(PLACE).args(format_strip_args(strip)).creation_flags(CREATE_NO_WINDOW.0).spawn() else { return };
     // If Explorer hangs, so does whoever asks it, and the next request must not wait for that.
     let since = Instant::now();
     while matches!(child.try_wait(), Ok(None)) {
@@ -318,24 +373,43 @@ fn send_out(strip: [i64; 6]) {
         std::thread::sleep(Duration::from_millis(10));
     }
 }
-/// The other process: window, edge, left, top, right, bottom. The window must have its `Strip` already.
+/// Register, position or remove a strip from a process that does not own the tray host.
 pub fn place(args: &[String]) {
-    let [h, edge, left, top, right, bottom] = args else { return };
-    let (Ok(h), Ok(edge)) = (h.parse(), edge.parse()) else { return };
-    let (Ok(left), Ok(top), Ok(right), Ok(bottom)) = (left.parse(), top.parse(), right.parse(), bottom.parse()) else { return };
-    if h == 0 || !matches!(edge, ABE_TOP | ABE_BOTTOM) || left >= right || top >= bottom {
-        return;
+    let Some(op) = parse_strip_args(args) else { return };
+    match op {
+        StripOp::Remove { hwnd } => {
+            unsafe { SHAppBarMessage(ABM_REMOVE, &mut data(crate::util::hwnd(hwnd))) };
+        }
+        StripOp::Set { hwnd, message, bounds, register } => {
+            let h = crate::util::hwnd(hwnd);
+            let register_bar = || {
+                let mut d = data(h);
+                d.uCallbackMessage = message;
+                unsafe { SHAppBarMessage(ABM_NEW, &mut d) };
+            };
+            let query = |d: &mut APPBARDATA| {
+                d.uEdge = bounds.edge;
+                d.rc = bounds.rect;
+                unsafe { SHAppBarMessage(ABM_QUERYPOS, d) != 0 }
+            };
+            if register {
+                register_bar();
+            }
+            let mut d = data(h);
+            if !query(&mut d) {
+                if register {
+                    return;
+                }
+                register_bar();
+                if !query(&mut d) {
+                    return;
+                }
+            }
+            let Some(rect) = bounds.fit(d.rc) else { return };
+            d.rc = rect;
+            unsafe { SHAppBarMessage(ABM_SETPOS, &mut d) };
+        }
     }
-    let wanted = Bounds { edge, rect: RECT { left, top, right, bottom } };
-    let mut d = data(crate::util::hwnd(h));
-    d.uEdge = edge;
-    d.rc = wanted.rect;
-    if unsafe { SHAppBarMessage(ABM_QUERYPOS, &mut d) } == 0 {
-        return;
-    }
-    let Some(rect) = wanted.fit(d.rc) else { return };
-    d.rc = rect;
-    unsafe { SHAppBarMessage(ABM_SETPOS, &mut d) };
 }
 
 #[cfg(test)]
@@ -363,6 +437,20 @@ mod tests {
         let partial = RECT { top: -358, bottom: 718, ..screen };
         assert_eq!(top.fit(partial), Some(RECT { bottom: -292, ..partial }));
         assert_eq!(bottom.fit(partial), Some(RECT { top: 652, ..partial }));
+    }
+
+    #[test]
+    fn strip_operations_round_trip_and_reject_invalid_arguments() {
+        let bounds = Bounds { edge: ABE_TOP, rect: RECT { left: -1920, top: -360, right: 0, bottom: -292 } };
+        for op in [StripOp::Set { hwnd: 42, message: WM_APP + 2, bounds, register: true }, StripOp::Set { hwnd: 42, message: WM_APP + 2, bounds, register: false }, StripOp::Remove { hwnd: 42 }] {
+            assert_eq!(parse_strip_args(&format_strip_args(op)), Some(op));
+        }
+        for args in
+            ["", "remove 0", "remove 42 extra", "set 0 32770 1 -1920 -360 0 -292 1", "set 42 32770 0 -1920 -360 0 -292 1", "set 42 32770 1 0 -360 0 -292 1", "set 42 32770 1 -1920 -360 0 -292 2"]
+        {
+            let args: Vec<_> = args.split_whitespace().map(str::to_owned).collect();
+            assert_eq!(parse_strip_args(&args), None);
+        }
     }
 
     #[test]

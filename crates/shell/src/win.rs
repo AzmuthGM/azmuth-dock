@@ -439,6 +439,21 @@ pub fn host() -> Result<isize> {
     }
 }
 
+/// An invisible, click-through AppBar that stays present when the dock hides.
+pub fn appbar(x: i32, y: i32) -> Result<isize> {
+    unsafe {
+        let hi = GetModuleHandleW(None)?;
+        let style = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED;
+        let h = CreateWindowExW(style, CLASS, w!(""), WS_POPUP, x, y, 1, 1, None, None, Some(hi.into()), None)?;
+        SetLayeredWindowAttributes(h, COLORREF(0), 0, LWA_ALPHA).inspect_err(|_| destroy(id(h)))?;
+        use windows::Win32::Graphics::Dwm::*;
+        let on = BOOL(1);
+        let _ = DwmSetWindowAttribute(h, DWMWA_EXCLUDED_FROM_PEEK, &on as *const _ as _, 4);
+        let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+        Ok(id(h))
+    }
+}
+
 /// A pair of windows covering one screen: one that shows things and lets every click through,
 /// and one that is invisible and takes the clicks, but only where something is shown.
 pub fn pair(x: i32, y: i32, w: i32, h: i32) -> Result<(isize, isize)> {

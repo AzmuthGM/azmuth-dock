@@ -142,6 +142,7 @@ pub struct Overlay {
     pub ctx: Ctx,
     pub show: isize,
     pub input: isize,
+    appbar: isize,
     gfx: Rc<Gfx>,
     _target: DesktopWindowTarget,
     /// The islands, and what opens above them.
@@ -186,12 +187,17 @@ pub struct Overlay {
 impl Overlay {
     pub fn new(gfx: &Rc<Gfx>, st: &State, m: &Monitor) -> Result<Overlay> {
         let (show, input) = win::pair(m.x, m.y, m.w, m.h)?;
-        Self::inside(gfx, st, m, show, input).inspect_err(|_| {
+        let appbar = win::appbar(m.x, m.y).inspect_err(|_| {
+            win::destroy(input);
+            win::destroy(show);
+        })?;
+        Self::inside(gfx, st, m, show, input, appbar).inspect_err(|_| {
+            win::destroy(appbar);
             win::destroy(input);
             win::destroy(show);
         })
     }
-    fn inside(gfx: &Rc<Gfx>, st: &State, m: &Monitor, show: isize, input: isize) -> Result<Overlay> {
+    fn inside(gfx: &Rc<Gfx>, st: &State, m: &Monitor, show: isize, input: isize, appbar: isize) -> Result<Overlay> {
         let scale = m.scale * st.size_on(m.id).factor();
         let c = &gfx.compositor;
         // Not the topmost layer: live pictures of windows go above it.
@@ -210,6 +216,7 @@ impl Overlay {
             scale,
             show,
             input,
+            appbar,
             gfx: gfx.clone(),
             _target: target,
             bars,
@@ -271,7 +278,7 @@ impl Overlay {
             return;
         }
         let height = (layout::strip(st, self.ctx) * self.scale).round() as i32;
-        self.strip.get_or_insert_with(|| Strip::new(self.show, win::STRIP)).set(&self.m, st.edge(self.m.id) == Edge::Top, height);
+        self.strip.get_or_insert_with(|| Strip::new(self.appbar, win::STRIP)).set(&self.m, st.edge(self.m.id) == Edge::Top, height);
     }
     /// The part of the monitor the bar needs, down to the edge: `left, top, right, bottom`.
     pub fn area(&self, st: &State) -> (i32, i32, i32, i32) {
@@ -288,9 +295,17 @@ impl Overlay {
     pub fn forget_strip(&mut self) {
         self.strip = None;
     }
+    pub fn work_area_changed(&mut self) {
+        if let Some(strip) = &mut self.strip {
+            strip.work_area_changed();
+        }
+    }
     pub fn check_space(&mut self, st: &State) {
-        if self.strip.as_mut().is_some_and(|strip| strip.check(&self.m)) {
-            smooth_platform::wins::refresh_work_area(&st.wins, self.m.id, self.area(st));
+        if let Some(strip) = &mut self.strip {
+            let settled = strip.check(&self.m);
+            if settled || strip.reserved(&self.m) == Some(true) {
+                smooth_platform::wins::refresh_work_area(&st.wins, self.m.id, st.edge(self.m.id) == Edge::Top, settled);
+            }
         }
     }
 
@@ -968,6 +983,7 @@ impl Drop for Overlay {
     fn drop(&mut self) {
         self.thumbs.clear();
         self.strip = None;
+        win::destroy(self.appbar);
         crate::uia::forget(self.input);
         crate::drop::refuse(self.input);
         win::destroy(self.input);

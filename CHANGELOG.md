@@ -1,5 +1,26 @@
 # Changes
 
+## 1.4.9 — Keep maximized windows clear of the dock
+
+### English
+
+- Keep the reserved space when the dock hides for a fullscreen app, and restore it if Explorer resets the work area.
+- Correct maximized windows that still overlap the dock, without changing fullscreen apps.
+
+### Tiếng Việt
+
+- Giữ vùng dành cho dock khi dock ẩn để nhường chỗ cho ứng dụng toàn màn hình, và đặt lại vùng này nếu Explorer làm mất.
+- Sửa lỗi cửa sổ phóng to bị tràn xuống sau dock mà không chỉnh kích thước ứng dụng đang chạy toàn màn hình.
+
+### Polski
+
+- Zachowuje miejsce dla doku, gdy ukrywa się on na czas pracy aplikacji pełnoekranowej, i przywraca je, jeśli Eksplorator zresetuje obszar roboczy.
+- Koryguje rozmiar zmaksymalizowanych okien nachodzących na dok, bez zmiany rozmiaru aplikacji pełnoekranowych.
+
+---
+
+[Portable EXE](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.9/azmuth-dock.exe) · [Windows MSI](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.9/Azmuth-Dock-1.4.9-x64.msi)
+
 ## 1.4.8 — Show all system tray icons
 
 ### English

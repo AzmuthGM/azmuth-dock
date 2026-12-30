@@ -416,20 +416,96 @@ pub fn reaches(h: isize, monitor: isize, (l, t, r, b): (i32, i32, i32, i32)) -> 
     }
 }
 
-/// Some apps opened before Explorer finished signing in miss the work-area change.
-/// Notify only maximised windows still overlapping a newly confirmed reservation.
-pub fn refresh_work_area(windows: &[Win], monitor: isize, area: (i32, i32, i32, i32)) {
-    let stale = windows.iter().filter(|w| w.monitor == monitor && !w.minimized && unsafe { IsZoomed(hwnd(w.hwnd)).as_bool() } && reaches(w.hwnd, monitor, area) && fullscreen(w.hwnd).is_none());
-    let targets: Vec<_> = stale.map(|w| (w.hwnd, w.pid)).collect();
+fn clamped_maximized_rect(work: RECT, raw: RECT, visible: RECT, top_edge: bool) -> Option<RECT> {
+    if if top_edge { visible.top >= work.top - 1 } else { visible.bottom <= work.bottom + 1 } {
+        return None;
+    }
+    let target = RECT {
+        left: work.left - (visible.left - raw.left).clamp(0, 24),
+        top: work.top - (visible.top - raw.top).clamp(0, 24),
+        right: work.right + (raw.right - visible.right).clamp(0, 24),
+        bottom: work.bottom + (raw.bottom - visible.bottom).clamp(0, 24),
+    };
+    (target.right > target.left && target.bottom > target.top && target != raw).then_some(target)
+}
+
+fn reserved_work_area(monitor: isize, top_edge: bool) -> Option<RECT> {
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    if !unsafe { GetMonitorInfoW(HMONITOR(monitor as _), &mut info) }.as_bool() {
+        return None;
+    }
+    let (work, screen) = (info.rcWork, info.rcMonitor);
+    (if top_edge { work.top > screen.top } else { work.bottom < screen.bottom }).then_some(work)
+}
+
+fn maximized_rect(h: isize, monitor: isize, work: RECT, top_edge: bool) -> Option<RECT> {
+    let w = hwnd(h);
+    unsafe {
+        if !IsWindowVisible(w).as_bool() || !IsZoomed(w).as_bool() || IsIconic(w).as_bool() || MonitorFromWindow(w, MONITOR_DEFAULTTONULL).0 as isize != monitor || cloaked(w) {
+            return None;
+        }
+        let style = WINDOW_STYLE(GetWindowLongW(w, GWL_STYLE) as u32);
+        if !(style.contains(WS_THICKFRAME) || style.contains(WS_CAPTION) || style.contains(WS_MAXIMIZEBOX)) || fullscreen(h).is_some() {
+            return None;
+        }
+        let mut raw = RECT::default();
+        GetWindowRect(w, &mut raw).ok()?;
+        let mut visible = RECT::default();
+        if DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut visible as *mut _ as _, size_of::<RECT>() as u32).is_err() {
+            visible = raw;
+        }
+        clamped_maximized_rect(work, raw, visible, top_edge)
+    }
+}
+
+type WorkAreaAttempts = RefCell<HashMap<isize, (RECT, Instant, u8)>>;
+thread_local!(static WORK_AREA_ATTEMPTS: WorkAreaAttempts = RefCell::new(HashMap::new()));
+
+/// Some maximised apps miss the work-area change or keep using old bounds. Correct
+/// only visible overlap, and limit retries for apps that insist on their own size.
+pub fn refresh_work_area(windows: &[Win], monitor: isize, top_edge: bool, force: bool) {
+    let Some(work) = reserved_work_area(monitor, top_edge) else { return };
+    let now = Instant::now();
+    let mut targets = Vec::new();
+    WORK_AREA_ATTEMPTS.with_borrow_mut(|attempts| {
+        attempts.retain(|h, _| windows.iter().any(|w| w.hwnd == *h && (!force || w.monitor != monitor)));
+        for w in windows.iter().filter(|w| w.monitor == monitor) {
+            if w.minimized || maximized_rect(w.hwnd, monitor, work, top_edge).is_none() {
+                attempts.remove(&w.hwnd);
+                continue;
+            }
+            let count = match attempts.get(&w.hwnd) {
+                Some(&(area, last, count)) if area == work => {
+                    if count >= 2 || now - last < Duration::from_millis(500) {
+                        continue;
+                    }
+                    count + 1
+                }
+                _ => 1,
+            };
+            attempts.insert(w.hwnd, (work, now, count));
+            targets.push((w.hwnd, pid(hwnd(w.hwnd))));
+        }
+    });
     if targets.is_empty() {
         return;
     }
     crate::util::thread("work-area", move || {
-        for (id, owner) in targets {
-            let w = hwnd(id);
+        for (h, owner) in targets {
+            let w = hwnd(h);
+            let target = || {
+                if owner == 0 || pid(w) != owner {
+                    return None;
+                }
+                maximized_rect(h, monitor, reserved_work_area(monitor, top_edge)?, top_edge)
+            };
+            if target().is_none() {
+                continue;
+            }
             unsafe {
-                if pid(w) == owner && IsWindowVisible(w).as_bool() && IsZoomed(w).as_bool() && !IsIconic(w).as_bool() && !cloaked(w) {
-                    SendMessageTimeoutW(w, WM_SETTINGCHANGE, WPARAM(SPI_SETWORKAREA.0 as usize), LPARAM(0), SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT, 150, None);
+                SendMessageTimeoutW(w, WM_SETTINGCHANGE, WPARAM(SPI_SETWORKAREA.0 as usize), LPARAM(0), SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT, 150, None);
+                if let Some(r) = target() {
+                    let _ = SetWindowPos(w, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_ASYNCWINDOWPOS);
                 }
             }
         }
@@ -649,6 +725,31 @@ mod tests {
         assert!(!is_fullscreen_window("IslandWindow", WS_POPUP, false, screen, screen));
         assert!(!is_fullscreen_window("Windows.UI.Core.CoreWindow", WS_POPUP, false, screen, screen));
     }
+    #[test]
+    fn maximized_windows_stop_at_the_bottom_work_area_without_losing_frame_padding() {
+        let screen = RECT { left: 0, top: 0, right: 2560, bottom: 1440 };
+        let work = RECT { bottom: 1382, ..screen };
+        let raw = RECT { left: -8, top: -8, right: 2568, bottom: 1448 };
+        let fixed = RECT { bottom: 1390, ..raw };
+        assert_eq!(clamped_maximized_rect(work, raw, screen, false), Some(fixed));
+        assert_eq!(clamped_maximized_rect(work, screen, screen, false), Some(work));
+        assert_eq!(clamped_maximized_rect(work, fixed, work, false), None);
+        assert_eq!(clamped_maximized_rect(work, RECT { bottom: 1391, ..fixed }, RECT { bottom: 1383, ..work }, false), None);
+        assert_eq!(clamped_maximized_rect(work, RECT { bottom: 2000, ..raw }, screen, false), Some(RECT { bottom: 1406, ..raw }));
+    }
+
+    #[test]
+    fn maximized_windows_respect_secondary_monitor_and_top_dock() {
+        let screen = RECT { left: -1080, top: -232, right: 0, bottom: 1688 };
+        let raw = RECT { left: -1088, top: -240, right: 8, bottom: 1696 };
+        let work = RECT { bottom: 1630, ..screen };
+        assert_eq!(clamped_maximized_rect(work, raw, screen, false), Some(RECT { bottom: 1638, ..raw }));
+        let work = RECT { left: 0, top: 58, right: 2560, bottom: 1440 };
+        let screen = RECT { top: 0, ..work };
+        assert_eq!(clamped_maximized_rect(work, screen, screen, true), Some(work));
+        assert_eq!(clamped_maximized_rect(work, work, work, true), None);
+    }
+
     #[test]
     fn click_through_and_overlay_styles() {
         assert!(click_through(WS_EX_TRANSPARENT | WS_EX_LAYERED));
