@@ -1573,7 +1573,7 @@ impl App {
             Key::Clips => toggle(self, What::Clips),
             Key::Quick => toggle(self, What::Quick(Quick::Main)),
             Key::Calendar => toggle(self, What::Calendar),
-            Key::LayoutChanged => self.later(Tick::InputLanguage, 80),
+            Key::LayoutChanged => self.schedule_keyboard_refresh(),
             Key::Tray => {
                 let monitor = self.here();
                 let overflow = self.screen(monitor).is_some_and(|s| !self.st.tray_icons(s.ctx.w).overflow.is_empty());

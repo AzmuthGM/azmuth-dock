@@ -381,11 +381,18 @@ impl App {
             }
 
             Act::Keyboard(profile) => {
+                let mut target = wins::foreground();
+                if self.screens.iter().any(|s| s.input == target) {
+                    target = self.before();
+                }
+                if target == 0 {
+                    target = self.st.active;
+                }
                 self.close(true);
-                if smooth_platform::keyboard::select(profile).is_err() {
+                if smooth_platform::keyboard::select(target, profile).is_err() {
                     self.say(tr("Keyboard layout"), tr("Use Win + Space to switch layouts"));
                 }
-                self.later(Tick::InputLanguage, 100);
+                self.schedule_keyboard_refresh();
             }
             Act::TouchKeyboard => {
                 let input = self.screen(at.monitor).map(|s| s.input).unwrap_or_default();

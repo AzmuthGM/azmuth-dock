@@ -136,15 +136,19 @@ pub(super) fn bar(f: &mut Flow, st: &State, ctx: Ctx) {
             });
         }
         if let Some(layout) = st.keyboards.selected().filter(|_| item == StatusItem::Language && cfg.language) {
-            f.add(if compact { 34.0 } else { 40.0 }, |ui, r| {
+            let single = layout.region.is_empty() || layout.region == layout.code;
+            let top_w = f.sh.measure(&layout.code, 11.0, 600, None).0;
+            let sub_w = if single { 0.0 } else { f.sh.measure(&layout.region, 10.0, 500, None).0 };
+            let min_w = if compact { 34.0 } else { 40.0 };
+            let width = (top_w.max(sub_w).ceil() + 12.0).clamp(min_w, 52.0);
+            f.add(width, |ui, r| {
                 let label = format!("{} · {}", layout.language, layout.name);
                 let s = button(ui, r, tr("Keyboard layout"), &label, Act::Toggle(What::Keyboard), Menu::Bar);
                 s.alt = Act::Url("ms-settings:regionlanguage".into());
                 let mut a = r.inset(1.0, 5.0);
-                let single = layout.region.is_empty() || layout.region == layout.code;
                 ui.center(&layout.code, if single { a } else { a.cut_top(15.0) }, 11.0, 600, ui.c.text);
                 if !single {
-                    ui.center(&layout.region, a, 10.5, 500, ui.c.dim);
+                    ui.center(&layout.region, a, 10.0, 500, ui.c.dim);
                 }
             });
         }

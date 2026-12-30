@@ -197,6 +197,7 @@ pub struct App {
     pub focus_tray: bool,
     pub focus_menu: bool,
     pub menu_back: Option<(Menu, isize, Rect)>,
+    pub keyboard_polls: u8,
     pub focus: Option<(isize, Slot, Place)>,
     /// What the place with the focus is called.
     pub focus_name: String,
@@ -316,6 +317,7 @@ impl App {
             focus_tray: false,
             focus_menu: false,
             menu_back: None,
+            keyboard_polls: 0,
             focus: None,
             focus_name: String::new(),
             soft: false,
@@ -604,7 +606,13 @@ impl App {
                 self.st.now = util::local_now();
                 self.dirty |= topic::SECONDS;
             }
-            Tick::InputLanguage => self.refresh_keyboard(true),
+            Tick::InputLanguage => {
+                self.refresh_keyboard(true);
+                if self.keyboard_polls > 0 {
+                    self.keyboard_polls -= 1;
+                    self.after(Tick::InputLanguage, 160);
+                }
+            }
             Tick::TrayAlert => {
                 let now = Instant::now();
                 self.st.tray_alerts.retain(|_, t| *t > now);
@@ -838,7 +846,7 @@ impl App {
             }
             Ev::Settings(what) => {
                 self.after(Tick::Minute, 0);
-                self.after(Tick::InputLanguage, 80);
+                self.schedule_keyboard_refresh();
                 // SPI_SETDESKWALLPAPER
                 if what == 0x14 {
                     self.wallpaper();
@@ -897,7 +905,7 @@ impl App {
         const FLASH: u32 = 0x8006;
         const LANGUAGE: u32 = 8;
         if code == LANGUAGE {
-            self.later(Tick::InputLanguage, 60);
+            self.schedule_keyboard_refresh();
             return;
         }
         if code == FLASH && self.pass_to(h) {
@@ -977,6 +985,11 @@ impl App {
             self.after(Tick::Hop, time.as_millis() as u64 + 40);
         }
     }
+    pub fn schedule_keyboard_refresh(&mut self) {
+        self.keyboard_polls = 3;
+        self.after(Tick::InputLanguage, 60);
+    }
+
     /// Another window came to the front.
     fn refresh_keyboard(&mut self, force: bool) {
         if !self.st.cfg.tray.language && self.panel() != Some(&What::Keyboard) {
@@ -986,7 +999,10 @@ impl App {
         if self.screens.iter().any(|s| s.input == h) {
             h = self.before;
         }
-        if h != 0 && self.st.keyboards.refresh(h, force) {
+        if h == 0 {
+            h = self.st.active;
+        }
+        if self.st.keyboards.refresh(h, force) {
             self.dirty |= topic::KEYBOARD;
         }
     }

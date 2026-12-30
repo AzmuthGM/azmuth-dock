@@ -1,5 +1,26 @@
 # Changes
 
+## 1.4.5 — Accurate input method switching & badges
+
+### English
+
+- Read enabled keyboards and input methods from the Windows User Language List in `Win + Space` order, removing duplicate fallback entries.
+- Switch the active foreground window reliably when picking an input method (including TSF IMEs such as Vietnamese Telex, VNI and Microsoft Pinyin), and show clear taskbar badges (`VIE / Telex`, `VIE / VNI`, `ENG / US`, `ZHO / Pinyin`) instead of staying stuck on `VIE US`.
+
+### Tiếng Việt
+
+- Đọc đúng danh sách bộ gõ đang bật từ cài đặt ngôn ngữ Windows theo thứ tự `Win + Space`, loại bỏ các mục trùng lặp.
+- Chuyển bộ gõ trực tiếp cho cửa sổ đang dùng khi chọn từ thanh trạng thái (gồm cả bộ gõ TSF như Vietnamese Telex, VNI, Microsoft Pinyin) và hiển thị đúng nhãn (`VIE / Telex`, `VIE / VNI`, `ENG / US`, `ZHO / Pinyin`) thay vì bị kẹt ở `VIE US`.
+
+### Polski
+
+- Odczyt aktywnych układów klawiatury i metod wprowadzania z listy języków systemu Windows w kolejności `Win + Space`, bez duplikatów.
+- Niezawodne przełączanie metody wprowadzania w aktywnym oknie (w tym IME TSF, takich jak Vietnamese Telex, VNI i Microsoft Pinyin) oraz czytelne oznaczenia na pasku zadań.
+
+---
+
+[Portable EXE](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.5/azmuth-dock.exe) · [Windows MSI](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.5/Azmuth-Dock-1.4.5-x64.msi)
+
 ## 1.4.4 — Win+X keyboard shortcuts & submenu navigation
 
 ### English
