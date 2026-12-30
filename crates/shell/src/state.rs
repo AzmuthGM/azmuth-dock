@@ -673,7 +673,11 @@ impl State {
         // The arrow always has its own slot. A narrower screen must still reach every pin.
         let cell = self.cfg.tray.cell();
         let limit = self.cfg.tray.max_pins;
-        let capacity = ((width * 0.18 / cell) as usize).saturating_sub(1).min(((width - 620.0) / cell) as usize);
+        let capacity = if self.cfg.tray.show_all {
+            ((width * 0.42 / cell) as usize).min(((width - 520.0).max(cell) / cell) as usize).max(1)
+        } else {
+            ((width * 0.18 / cell) as usize).saturating_sub(1).min(((width - 620.0) / cell) as usize)
+        };
         let capacity = if limit > 0 { capacity.min(limit as usize) } else { capacity };
         let live = self.tray.iter().enumerate().filter(|(_, i)| i.available()).map(|(n, i)| (n, i.pin_key.as_str()));
         let now = Instant::now();

@@ -1,5 +1,23 @@
 # Changes
 
+## 1.4.8 — Show all system tray icons
+
+### English
+
+- Turn on Show all tray icons in Settings → System tray to display background app icons without pinning them one by one. Only icons that exceed the available space or the configured limit stay in overflow.
+
+### Tiếng Việt
+
+- Bật Hiện toàn bộ icon khay hệ thống trong Cài đặt → Khay hệ thống để hiện icon ứng dụng chạy nền mà không cần ghim từng cái. Chỉ những icon vượt quá chỗ trống hoặc giới hạn đã đặt mới nằm trong mũi tên.
+
+### Polski
+
+- Włącz opcję Pokaż wszystkie ikony w zasobniku, aby wyświetlić ikony aplikacji działających w tle bez przypinania każdej z osobna. Tylko ikony, które nie mieszczą się w dostępnym miejscu lub przekraczają ustawiony limit, pozostają w menu ukrytych ikon.
+
+---
+
+[Portable EXE](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.8/azmuth-dock.exe) · [Windows MSI](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.8/Azmuth-Dock-1.4.8-x64.msi)
+
 ## 1.4.7 — Instant Windows sign-in startup
 
 ### English

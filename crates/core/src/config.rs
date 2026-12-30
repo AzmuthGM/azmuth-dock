@@ -899,6 +899,7 @@ pub struct SystemTray {
     pub buttons: Vec<StatusItem>,
     pub align_right: bool,
     pub chevron: bool,
+    pub show_all: bool,
     pub columns: usize,
     /// Saved order in the overflow, including apps which are temporarily closed.
     pub order: Vec<String>,
@@ -941,6 +942,7 @@ impl Default for SystemTray {
             buttons: StatusItem::ALL.to_vec(),
             align_right: false,
             chevron: true,
+            show_all: false,
             columns: 5,
             order: vec![],
             language: true,
@@ -1368,7 +1370,7 @@ impl Config {
             let mut seen = std::collections::HashSet::new();
             list.retain(|key| !key.is_empty() && seen.insert(key.clone()));
         }
-        if !self.bar.tray_pins.is_empty() {
+        if !self.bar.tray_pins.is_empty() || self.tray.show_all {
             Bar::ensure_tray(&mut self.bar.order);
         }
         self.look.surfaces.repair();

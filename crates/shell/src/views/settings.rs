@@ -613,6 +613,7 @@ fn rows(l: &mut List, p: Page) {
         Page::SystemTray => {
             let t = &cfg.tray;
             l.section(tr("Tray icons"));
+            l.toggle(tr("Show all tray icons"), tr("Display all running background apps on the taskbar without hiding them"), t.show_all, |c| c.tray.show_all ^= true);
             l.pick(tr("Position"), "", picks!(t.align_right, tray.align_right; tr("With taskbar") => false, tr("Right edge") => true));
             l.toggle(tr("Show hidden icons button"), "Win + B", t.chevron, |c| c.tray.chevron ^= true);
             l.pick(tr("Columns"), "", picks!(t.columns, tray.columns; "3" => 3, "4" => 4, "5" => 5, "6" => 6, "7" => 7, "8" => 8));

@@ -19,7 +19,7 @@ impl Icons {
         live.sort_by_key(|&(_, k)| (rank(pins, k), rank(&cfg.tray.order, k)));
         let mut out = Icons::default();
         for (i, key) in live {
-            if out.visible.len() < capacity && (pins.iter().any(|id| id == key) || cfg.tray.attention.iter().any(|id| id == key) && active(key)) {
+            if out.visible.len() < capacity && (cfg.tray.show_all || pins.iter().any(|id| id == key) || cfg.tray.attention.iter().any(|id| id == key) && active(key)) {
                 out.visible.push(i);
             } else {
                 out.overflow.push(i);
@@ -72,6 +72,16 @@ mod tests {
         let icons = || ["a", "b", "c", "c"].into_iter().enumerate();
         assert_eq!(Icons::arrange(&cfg, icons(), 1), Icons { visible: vec![1], overflow: vec![0, 2, 3] });
         assert_eq!(Icons::arrange(&cfg, icons(), 4).visible, [1, 0]);
+    }
+
+    #[test]
+    fn show_all_displays_every_live_icon_up_to_capacity() {
+        let cfg = Config::parse("[bar]\ntray_pins=['fixed']\n[tray]\nshow_all=true");
+        let icons = || ["mail", "chat", "fixed", "chat"].into_iter().enumerate();
+        assert_eq!(Icons::arrange(&cfg, icons(), 4), Icons { visible: vec![2, 0, 1, 3], overflow: vec![] });
+        assert_eq!(Icons::arrange(&cfg, icons(), 2), Icons { visible: vec![2, 0], overflow: vec![1, 3] });
+        let no_pins = Config::parse("[tray]\nshow_all=true");
+        assert!(no_pins.bar.order.contains(&crate::config::Island::Tray));
     }
 
     #[test]

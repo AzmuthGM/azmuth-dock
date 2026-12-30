@@ -1013,3 +1013,6 @@ Run = Chạy
 Shut down or sign out = Tắt máy hoặc đăng xuất
 Desktop = Màn hình nền
 Input mode = Chế độ gõ
+
+Show all tray icons = Hiện toàn bộ icon khay hệ thống
+Display all running background apps on the taskbar without hiding them = Hiển thị tất cả ứng dụng chạy nền trực tiếp trên Taskbar, không ẩn vào mũi tên

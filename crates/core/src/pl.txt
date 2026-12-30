@@ -1004,3 +1004,6 @@ Run = Uruchom
 Shut down or sign out = Zamknij lub wyloguj się
 Desktop = Pulpit
 Input mode = Tryb wprowadzania
+
+Show all tray icons = Pokaż wszystkie ikony w zasobniku
+Display all running background apps on the taskbar without hiding them = Wyświetlaj wszystkie działające aplikacje w tle na pasku bez ukrywania
