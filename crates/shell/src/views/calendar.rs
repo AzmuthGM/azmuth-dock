@@ -10,7 +10,7 @@ fn calendar_height(st: &State) -> f32 {
 }
 
 fn total(st: &State) -> f32 {
-    let notes = if st.notes.is_empty() { 58.0 } else { st.notes.len() as f32 * 62.0 + 34.0 };
+    let notes = if st.notes.is_empty() { 58.0 } else { st.notes.len() as f32 * 62.0 };
     calendar_height(st) + 50.0 + notes
 }
 
@@ -38,6 +38,13 @@ pub fn body(ui: &mut Ui) {
     let mut title = a.cut_top(40.0);
     let b = title.cut_right(32.0).center(30.0, 30.0);
     ui.icon_button(b, g::SETTINGS, tr("Notification settings"), Act::Url("ms-settings:notifications".into()));
+    if !st.notes.is_empty() && !st.cfg.context.presentation {
+        let label = tr("Clear everything");
+        let w = (ui.p.measure(label, 13.0, 600).ceil() + 20.0).min(170.0);
+        title.cut_right(4.0);
+        ui.button(title.cut_right(w).center(w, 28.0), None, label, Kind::Quiet, Act::NotesClear);
+        title.cut_right(6.0);
+    }
     ui.text(tr("Notifications"), title, 14.0, 600, ui.c.text);
     if st.notes_denied && st.notes.is_empty() {
         ui.button(a.inset(0.0, 10.0), None, tr("Allow access in Windows settings"), Kind::Normal, Act::Url("ms-settings:privacy-notifications".into()));

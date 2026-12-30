@@ -1,5 +1,23 @@
 # Changes
 
+## 1.4.10 — Clear notifications from the top
+
+### English
+
+- Move Clear everything to the top of the notification list in Calendar and notifications and in Home, so there is no need to scroll to the bottom.
+
+### Tiếng Việt
+
+- Đưa nút Xóa tất cả lên đầu danh sách trong Lịch và thông báo cũng như trong Home, để không cần cuộn xuống cuối.
+
+### Polski
+
+- Przenosi przycisk Wyczyść wszystko na górę listy powiadomień w widoku kalendarza i w panelu głównym, bez potrzeby przewijania na dół.
+
+---
+
+[Portable EXE](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.10/azmuth-dock.exe) · [Windows MSI](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.10/Azmuth-Dock-1.4.10-x64.msi)
+
 ## 1.4.9 — Keep maximized windows clear of the dock
 
 ### English
