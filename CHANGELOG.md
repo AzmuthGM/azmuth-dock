@@ -1,5 +1,23 @@
 # Changes
 
+## 1.4.11 — Open sound output from the volume icon
+
+### English
+
+- Click the volume icon to choose an output device, adjust master volume or mute sound. The per-app mixer is still available below the output list.
+
+### Tiếng Việt
+
+- Bấm biểu tượng loa để chọn thiết bị đầu ra, chỉnh âm lượng tổng hoặc tắt tiếng. Bộ chỉnh âm lượng từng ứng dụng vẫn nằm dưới danh sách đầu ra.
+
+### Polski
+
+- Kliknij ikonę głośności, aby wybrać urządzenie wyjściowe, zmienić głośność główną lub wyciszyć dźwięk. Mikser aplikacji jest nadal dostępny pod listą urządzeń.
+
+---
+
+[Portable EXE](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.11/azmuth-dock.exe) · [Windows MSI](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.11/Azmuth-Dock-1.4.11-x64.msi)
+
 ## 1.4.10 — Clear notifications from the top
 
 ### English

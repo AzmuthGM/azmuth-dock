@@ -172,7 +172,7 @@ pub(super) fn bar(f: &mut Flow, st: &State, ctx: Ctx) {
                 let level = if st.sound.muted { tr("Muted").to_owned() } else { percent(st.sound.volume) };
                 let device = st.sound.devices.iter().find(|d| d.id == st.sound.device);
                 let detail = device.map_or_else(|| level.clone(), |d| format!("{} · {level}", d.name));
-                button(ui, r, tr("Volume"), &detail, quick(), Menu::Volume);
+                button(ui, r, tr("Volume"), &detail, Act::Toggle(What::Quick(Quick::Sound)), Menu::Volume);
                 ui.p.icon(volume_glyph(st), r, 16.0, if st.sound.muted { ui.c.dim } else { ui.c.text });
             });
         }

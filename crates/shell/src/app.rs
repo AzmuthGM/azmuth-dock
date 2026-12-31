@@ -1901,7 +1901,14 @@ impl App {
                 _ => &what,
             };
             let bar = s.surface(Slot::Bar(island)).or_else(|| s.surface(Slot::Bar(Island::Status))).or_else(|| s.surface(Slot::Bar(Island::Pill)))?;
-            let button = bar.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(w) if w == target));
+            let spots = &bar.page.out.spots;
+            let button = spots.iter().find(|b| matches!(&b.act, Act::Toggle(w) if w == &what)).or_else(|| spots.iter().find(|b| matches!(&b.act, Act::Toggle(w) if w == target))).or_else(|| {
+                if matches!(what, What::Quick(_)) {
+                    spots.iter().find(|b| matches!(&b.act, Act::Toggle(What::Quick(_))))
+                } else {
+                    None
+                }
+            });
             Some(button.map_or(bar.rect, |b| b.r.offset(bar.rect.x, bar.rect.y)))
         });
         if matches!(self.panel(), Some(What::Settings(_))) {
@@ -2087,9 +2094,9 @@ impl App {
             }
         }
     }
-    /// Whether this is already open, in any of its variants.
+    /// Whether this exact page is already open on the monitor.
     pub fn is_open(&self, w: &What, monitor: isize) -> bool {
-        self.shown.panel.as_ref().is_some_and(|p| p.monitor == monitor && (p.what == *w || matches!((&p.what, w), (What::Quick(_), What::Quick(_)))))
+        self.shown.panel.as_ref().is_some_and(|p| p.monitor == monitor && p.what == *w)
     }
 
     // Things that happen to the user.

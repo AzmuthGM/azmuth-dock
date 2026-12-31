@@ -74,7 +74,7 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
         Quick::Main => main_height(st, ctx),
         Quick::Wifi | Quick::Bluetooth => 440.0,
         Quick::Tray => (PAD * 2.0 + 48.0 + tray(st).len().max(1) as f32 * 46.0).min(500.0),
-        Quick::Sound => (PAD * 2.0 + 48.0 + 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + session_height(st)).min(620.0),
+        Quick::Sound => (PAD * 2.0 + 48.0 + 48.0 + 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + session_height(st)).min(620.0),
         Quick::Power => PAD * 2.0 + 48.0 + if st.battery.is_some() { 76.0 } else { 0.0 } + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 } + 28.0 + st.plans.len() as f32 * 42.0 + 44.0,
     };
     (W, h.min(ctx.h - 24.0))
@@ -107,6 +107,18 @@ pub fn draw(ui: &mut Ui, q: Quick) {
             let mut a = a;
             head(ui, &mut a, tr("Sound"), None);
             let st = ui.st;
+            let mut volume = a.cut_top(38.0);
+            a.cut_top(10.0);
+            let muted = st.sound.muted;
+            let label = if muted { tr("Unmute") } else { tr("Mute") };
+            let mute = ui.icon_button(volume.cut_left(38.0), volume_glyph(st), label, Act::Mute);
+            mute.role = Role::Toggle(muted);
+            mute.tip = Some(label.into());
+            volume.cut_left(6.0);
+            let level = if muted { 0.0 } else { st.sound.volume };
+            ui.right(&percent(level), volume.cut_right(42.0), 12.5, 600, if muted { ui.c.dim } else { ui.c.text });
+            volume.cut_right(6.0);
+            ui.slider(volume, level, None, tr("Volume"), Slide::Volume);
             ui.out.body = Some((a, 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + session_height(st)));
         }
         Quick::Power => power(ui, a),
@@ -530,6 +542,17 @@ fn sessions(ui: &mut Ui, mut a: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sound_panel_reserves_space_for_master_volume_and_output_devices() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: smooth_core::config::Lang::En, accent: None };
+        let mut st = State::new(Default::default(), look);
+        let ctx = Ctx { wrapped: 0, extra: 0, apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
+        let (_, base) = size(&st, ctx, Quick::Sound);
+        assert_eq!(base, 256.0);
+        st.sound.devices = vec![smooth_platform::audio::Device::default(); 2];
+        assert_eq!(size(&st, ctx, Quick::Sound).1, base + 88.0);
+    }
 
     #[test]
     fn mixer_keeps_volume_and_tray_in_place() {
