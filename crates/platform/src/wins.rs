@@ -360,8 +360,16 @@ fn covers_monitor(r: RECT, screen: RECT, tolerance: i32) -> bool {
     r.left <= screen.left + tolerance && r.top <= screen.top + tolerance && r.right >= screen.right - tolerance && r.bottom >= screen.bottom - tolerance
 }
 
+fn shell_class(class: &str) -> bool {
+    matches!(class, "Progman" | "WorkerW" | "Shell_TrayWnd" | "XamlExplorerHostIslandWindow" | "IslandWindow" | "Windows.UI.Core.CoreWindow" | "ForegroundStaging" | "MultitaskingViewFrame")
+}
+
+fn is_exclusive_d3d_window(class: &str, style: WINDOW_STYLE, ex: WINDOW_EX_STYLE) -> bool {
+    !shell_class(class) && !overlay_style(ex) && !style.contains(WS_CAPTION) && !style.contains(WS_THICKFRAME)
+}
+
 fn is_fullscreen_window(class: &str, style: WINDOW_STYLE, zoomed: bool, [raw, visible]: [RECT; 2], screen: RECT, work: RECT, is_game: bool) -> bool {
-    if matches!(class, "Progman" | "WorkerW" | "Shell_TrayWnd" | "XamlExplorerHostIslandWindow" | "IslandWindow" | "Windows.UI.Core.CoreWindow" | "ForegroundStaging" | "MultitaskingViewFrame") {
+    if shell_class(class) {
         return false;
     }
     // Programs that draw their own title bar clear `WS_CAPTION`, or resize to `rcWork` without
@@ -386,13 +394,27 @@ pub fn exe_path(h: isize) -> String {
     crate::util::process_path(pid(hwnd(h))).unwrap_or_default()
 }
 
-pub fn monitor_of(h: isize) -> Option<isize> {
+fn monitor_of(h: isize) -> Option<isize> {
     let w = hwnd(h);
     if h == 0 || !unsafe { IsWindowVisible(w).as_bool() } || cloaked(w) {
         return None;
     }
     let monitor = id_of(unsafe { MonitorFromWindow(w, MONITOR_DEFAULTTONULL) });
     (monitor != 0).then_some(monitor)
+}
+
+/// The system-wide D3D signal only applies to a plausible exclusive foreground window.
+pub fn d3d_fullscreen_monitor(h: isize) -> Option<isize> {
+    let monitor = monitor_of(h)?;
+    let w = hwnd(h);
+    unsafe {
+        if pid(w) == GetCurrentProcessId() {
+            return None;
+        }
+        let style = WINDOW_STYLE(GetWindowLongW(w, GWL_STYLE) as u32);
+        let ex = WINDOW_EX_STYLE(GetWindowLongW(w, GWL_EXSTYLE) as u32);
+        is_exclusive_d3d_window(&class(w), style, ex).then_some(monitor)
+    }
 }
 
 /// The monitor a window covers completely, taskbar area included.
@@ -785,6 +807,17 @@ mod tests {
         assert!(!full("Chrome_WidgetWin_1", WS_THICKFRAME, false, screen));
         assert!(!full("IslandWindow", WS_POPUP, false, screen));
         assert!(!full("Windows.UI.Core.CoreWindow", WS_POPUP, false, screen));
+    }
+    #[test]
+    fn d3d_fullscreen_signal_is_not_assigned_to_framed_apps_or_overlays() {
+        let game = WS_POPUP | WS_VISIBLE | WS_CLIPSIBLINGS;
+        let frame = WS_CAPTION | WS_THICKFRAME;
+        let ordinary = WINDOW_EX_STYLE::default();
+        assert!(is_exclusive_d3d_window("UnityWndClass", game, ordinary));
+        assert!(!is_exclusive_d3d_window("Chrome_WidgetWin_1", frame, ordinary));
+        assert!(!is_exclusive_d3d_window("Zed::Window", frame, ordinary));
+        assert!(!is_exclusive_d3d_window("Overlay", game, WS_EX_NOACTIVATE));
+        assert!(!is_exclusive_d3d_window("Progman", game, ordinary));
     }
     #[test]
     fn borderless_games_can_fill_the_screen_with_frame_styles() {

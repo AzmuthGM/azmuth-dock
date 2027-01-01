@@ -1,5 +1,26 @@
 # Changes
 
+## 1.4.13 — Fix overlapping Start menus
+
+### English
+
+- Prevent the native Start menu and Azmuth Dock Start from opening on the same Windows-key tap.
+- Keep the Windows-key shortcut active and only hide the dock's controls on screens covered by a fullscreen app during game mode.
+
+### Tiếng Việt
+
+- Sửa lỗi menu Start của Windows và Start của Azmuth Dock mở chồng lên nhau khi bấm phím Win.
+- Giữ phím tắt hoạt động và chỉ ẩn điều khiển dock trên màn hình có ứng dụng toàn màn hình khi chế độ game bật.
+
+### Polski
+
+- Zapobiega jednoczesnemu otwieraniu menu Start systemu Windows i Azmuth Dock po naciśnięciu klawisza Windows.
+- W trybie gry skrót pozostaje aktywny, a elementy sterujące doku są ukrywane tylko na ekranach zajętych przez aplikację pełnoekranową.
+
+---
+
+[Portable EXE](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.13/azmuth-dock.exe) · [Windows MSI](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.13/Azmuth-Dock-1.4.13-x64.msi)
+
 ## 1.4.12 — Live Start search and fullscreen game fixes
 
 ### English

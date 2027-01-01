@@ -928,11 +928,12 @@ impl App {
         }
         if ACTIVATED.contains(&code) {
             self.activated();
-            let skip_raise = self.game || wins::game_running();
-            let full = wins::fullscreen_with(wins::foreground(), &self.st.cfg.games.exes);
+            let fg = wins::foreground();
+            let full = wins::fullscreen_with(fg, &self.st.cfg.games.exes);
+            let d3d = wins::game_running().then(|| wins::d3d_fullscreen_monitor(fg)).flatten();
             for s in &self.screens {
                 // A fullscreen app or a tray popup must not be covered by a raise.
-                if !skip_raise && full != Some(s.m.id) && !self.tray_menu.as_ref().is_some_and(|menu| menu.input == s.input) {
+                if full != Some(s.m.id) && d3d != Some(s.m.id) && !self.covered.contains(&s.m.id) && !self.tray_menu.as_ref().is_some_and(|menu| menu.input == s.input) {
                     s.raise();
                 }
             }
@@ -1450,7 +1451,7 @@ impl App {
         // The list of Windows does the job when ours has nothing to show.
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
         keys::CLIPS.store(on && clips, Relaxed);
-        if on && !self.game && (g.win_key || g.alt_tab || g.media_keys || clips) {
+        if on && (g.win_key || g.alt_tab || g.media_keys || clips) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
@@ -1648,13 +1649,13 @@ impl App {
         (st.groups, st.tasks) = (groups, tasks);
     }
 
-    /// Step aside on screens where something covers everything; let go of the keys during games.
+    /// Step aside on covered screens without disabling the keyboard hook on the rest of the desktop.
     pub fn look_around(&mut self) {
         let front = wins::foreground();
         let extra_games = &self.st.cfg.games.exes;
         let front_fullscreen = wins::fullscreen_with(front, extra_games);
         let d3d_game = wins::game_running();
-        let d3d_monitor = if d3d_game { wins::monitor_of(front) } else { None };
+        let d3d_monitor = if d3d_game { wins::d3d_fullscreen_monitor(front) } else { None };
         let mut covered: Vec<isize> = vec![];
         let mut maximized = std::collections::HashSet::new();
         self.reached.clear();
@@ -1673,47 +1674,45 @@ impl App {
             }
         }
         let detected_game = self.st.cfg.games.step_aside
-            && (d3d_game
-                || !covered.is_empty() && front_fullscreen.is_some() && {
-                    let exe = self.st.wins.iter().find(|w| w.hwnd == front && !w.exe.is_empty()).map_or_else(|| wins::exe_path(front).to_lowercase(), |w| w.exe.to_lowercase());
-                    wins::known_game(&exe, extra_games)
-                });
+            && (d3d_monitor.is_some()
+                || front_fullscreen.is_some()
+                    && (d3d_game || {
+                        let exe = self.st.wins.iter().find(|w| w.hwnd == front && !w.exe.is_empty()).map_or_else(|| wins::exe_path(front).to_lowercase(), |w| w.exe.to_lowercase());
+                        wins::known_game(&exe, extra_games)
+                    }));
         if self.st.pending_max != maximized {
             self.st.pending_max = maximized;
             self.later(Tick::Maximized, 350);
         }
         let candidate = self.game_candidate;
-        let game = if detected_game == self.game {
-            self.game_candidate = None;
-            self.game
-        } else if candidate.is_some_and(|(value, started)| value == detected_game && started.elapsed() >= GAME_SETTLE) {
+        let game = if !detected_game || self.game || candidate.is_some_and(|(value, started)| value == detected_game && started.elapsed() >= GAME_SETTLE) {
             self.game_candidate = None;
             detected_game
         } else {
             if candidate.is_none_or(|(value, _)| value != detected_game) {
                 self.game_candidate = Some((detected_game, Instant::now()));
             }
-            self.game
+            self.at(Tick::Look, self.game_candidate.unwrap().1 + GAME_SETTLE);
+            false
         };
+        self.covered = covered;
         if game != self.game {
             self.game = game;
             if game {
                 self.close(false);
                 self.pause_game_work();
-                keys::stop();
             } else {
-                self.take_keys();
                 self.check_explorer();
                 self.resume_game_work();
             }
-            for s in &self.screens {
-                s.vanish(game);
-            }
             self.dirty |= topic::CLOCK;
+        }
+        for s in &self.screens {
+            s.vanish(self.game && self.covered.contains(&s.m.id));
         }
         if let Some(m) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
-            let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s));
+            let near = !self.covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s));
             let busy = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None);
             if !near && !busy {
                 self.revealed = None;
@@ -1721,7 +1720,6 @@ impl App {
                 self.after(Tick::Look, 400);
             }
         }
-        self.covered = covered;
         self.aside();
     }
 

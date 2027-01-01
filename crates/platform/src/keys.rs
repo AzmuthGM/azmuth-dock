@@ -224,15 +224,23 @@ thread_local! {
 
 const OURS: usize = 0x534d_4f4f;
 
-fn mask_key() {
+fn mask_release_inputs(v: VIRTUAL_KEY) -> [INPUT; 3] {
     const NOTHING: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
-    unsafe {
-        SendInput(&[press(NOTHING, false), press(NOTHING, true)], size_of::<INPUT>() as i32);
-    }
+    [press(NOTHING, false), press(NOTHING, true), press(v, true)]
+}
+
+fn mask_release(v: VIRTUAL_KEY) -> bool {
+    // Replace the physical release with a single ordered batch so Windows cannot see an unmasked tap.
+    let inputs = mask_release_inputs(v);
+    unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) as usize == inputs.len() }
 }
 
 fn press(v: VIRTUAL_KEY, up: bool) -> INPUT {
-    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: v, dwFlags: if up { KEYEVENTF_KEYUP } else { Default::default() }, dwExtraInfo: OURS, ..Default::default() } } }
+    let mut flags = if up { KEYEVENTF_KEYUP } else { Default::default() };
+    if matches!(v, VK_LWIN | VK_RWIN | VK_RMENU | VK_RCONTROL) {
+        flags |= KEYEVENTF_EXTENDEDKEY;
+    }
+    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: v, dwFlags: flags, dwExtraInfo: OURS, ..Default::default() } } }
 }
 /// Open the Windows notification centre from the clock's context menu.
 pub fn notifications() {
@@ -267,7 +275,7 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
             if k.dwExtraInfo != OURS {
                 let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
                 let on = On { win: WIN.load(Relaxed), alt_tab: ALT_TAB.load(Relaxed), volume: VOLUME.load(Relaxed), clips: CLIPS.load(Relaxed), switching: SWITCHING.load(Relaxed) };
-                let v = STATE.with_borrow_mut(|(m, post)| {
+                let (v, event) = STATE.with_borrow_mut(|(m, post)| {
                     let held = |v: VIRTUAL_KEY| GetAsyncKeyState(v.0 as i32) < 0;
                     let v = VIRTUAL_KEY(k.vkCode as u16);
                     if v == VK_SNAPSHOT || down && v == VK_S && held(VK_SHIFT) && (held(VK_LWIN) || held(VK_RWIN)) {
@@ -294,19 +302,22 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                         }
                     }
                     let v = m.step(k.vkCode as u16, down, &on);
-                    if let (Some(key), Some(p)) = (v.key, post.as_ref()) {
-                        // Before the shell gets to it, so the next key already goes to the switcher.
-                        if matches!(key, Key::Switch(_)) {
-                            SWITCHING.store(true, Relaxed);
-                        }
-                        p(key);
+                    let event = v.key.zip(post.clone());
+                    // Before the shell gets to it, so the next key already goes to the switcher.
+                    if event.as_ref().is_some_and(|(key, _)| matches!(key, Key::Switch(_))) {
+                        SWITCHING.store(true, Relaxed);
                     }
-                    v
+                    (v, event)
                 });
-                if v.mask {
-                    mask_key();
+                let masked = v.mask && mask_release(VIRTUAL_KEY(k.vkCode as u16));
+                // If Windows refuses the injection, the real release must still reach it.
+                // Do not open our Start as well; Windows will handle that press.
+                if let Some((key, post)) = event {
+                    if !v.mask || masked || key != Key::Win {
+                        post(key);
+                    }
                 }
-                if v.swallow {
+                if v.swallow || masked {
                     return LRESULT(1);
                 }
             }
@@ -370,6 +381,18 @@ mod tests {
         assert_eq!(v[2], Verdict { swallow: false, mask: true, key: Some(Key::Win) });
         assert!(v.iter().all(|v| !v.swallow));
     }
+    #[test]
+    fn both_windows_keys_are_released_after_the_mask_in_one_batch() {
+        for vk in [VK_LWIN, VK_RWIN] {
+            let inputs = mask_release_inputs(vk);
+            for (input, (key, flags)) in inputs.iter().zip([(VIRTUAL_KEY(0xE8), KEYBD_EVENT_FLAGS(0)), (VIRTUAL_KEY(0xE8), KEYEVENTF_KEYUP), (vk, KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY)]) {
+                assert_eq!(input.r#type, INPUT_KEYBOARD);
+                let input = unsafe { input.Anonymous.ki };
+                assert_eq!((input.wVk, input.dwFlags, input.dwExtraInfo), (key, flags, OURS));
+            }
+        }
+    }
+
     #[test]
     fn windows_shortcuts_stay_with_windows() {
         // Win+E, Win+Shift+S
