@@ -1189,18 +1189,22 @@ impl App {
         }
         let Some(f) = self.st.field else { return };
         self.show_focus(None);
+        let changed = !result.is_empty() || self.st.ime != composition;
         if !result.is_empty() {
             self.st.drafts.entry(f).or_default().insert(&result);
-            self.edited(f);
         }
         self.st.ime = composition;
         self.dirty |= topic::EDIT;
+        if changed {
+            self.edited(f);
+        }
     }
     /// The text of a field is different now.
     pub fn edited(&mut self, f: Field) {
         match f {
             Field::Search => {
-                (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
+                let q = self.st.live_text(f);
+                (self.st.results, self.st.selected) = (crate::search::results(&self.st, &q), 0);
                 self.later(Tick::Files, 120);
                 self.dirty |= topic::SEARCH;
             }
@@ -1242,13 +1246,17 @@ impl App {
                 return self.act(act, at);
             }
         }
-        let searching = self.panel() == Some(&What::Start) && !self.st.draft(Field::Search).trim().is_empty();
+        let searching = self.panel() == Some(&What::Start) && !self.st.live_text(Field::Search).trim().is_empty();
         match k {
             VK_ESCAPE if !self.st.ime.is_empty() => {
                 self.st.ime.clear();
                 self.dirty |= topic::EDIT;
+                if let Some(f) = self.st.field {
+                    self.edited(f);
+                }
                 return;
             }
+            VK_RETURN if searching && !self.st.ime.is_empty() => return,
             VK_ESCAPE if menu => return self.close_menu(),
             VK_ESCAPE if matches!(self.panel(), Some(What::ResourceDetail(_))) => {
                 return self.open(What::Widget(Island::Memory), None, None);
@@ -1269,8 +1277,9 @@ impl App {
             VK_Z if ctrl && self.st.field.is_none() && matches!(self.panel(), Some(What::Settings(_))) => return self.design(crate::editor::Command::Undo, self.st.monitor),
             VK_ESCAPE => {
                 match self.st.field {
-                    Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::FindApp | Field::Search | Field::Filter | Field::Clips) => {
+                    Some(f) if matches!(f, Field::FindApp | Field::Search | Field::Filter | Field::Clips) && !self.st.live_text(f).is_empty() => {
                         self.st.drafts.insert(f, TextBox::default());
+                        self.st.ime.clear();
                         self.dirty |= topic::EDIT;
                         self.edited(f);
                     }
@@ -1659,7 +1668,7 @@ impl App {
     }
 
     fn switch_key(&mut self, k: VIRTUAL_KEY) {
-        let filter = !self.st.draft(Field::Filter).is_empty();
+        let filter = !self.st.live_text(Field::Filter).is_empty();
         match k {
             VK_ESCAPE => return self.end_switch(),
             VK_LEFT => return self.choose(-1),
@@ -1698,7 +1707,7 @@ impl App {
         }
     }
     fn filter_switcher(&mut self) {
-        let q = self.st.draft(Field::Filter).trim().to_string();
+        let q = self.st.live_text(Field::Filter).trim().to_string();
         let st = &self.st;
         let fits = |h: &isize| {
             let Some(w) = st.wins.iter().find(|w| w.hwnd == *h) else { return false };

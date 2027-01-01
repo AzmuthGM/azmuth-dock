@@ -122,6 +122,16 @@ pub fn draw(ui: &mut Ui) {
             ui.field(list.cut_bottom(36.0), Field::Todo, tr("Add a to-do"), Some(g::ADD), 13.0);
             list.cut_bottom(6.0);
         }
+        if on == Tab::Stash && !st.stash.items.is_empty() {
+            let mut bar = list.cut_top(30.0);
+            let clear_label = tr("Clear everything");
+            let clear_w = (ui.p.measure(clear_label, 13.0, 600).ceil() + 20.0).min(170.0);
+            ui.button(bar.cut_right(clear_w).center(clear_w, 26.0), None, clear_label, Kind::Quiet, Act::StashClear);
+            let more_label = tr("Show everything");
+            let more_w = (ui.p.measure(more_label, 13.0, 600).ceil() + 20.0).min(bar.w);
+            ui.button(bar.cut_left(more_w).center(more_w, 26.0), None, more_label, Kind::Quiet, Act::Open(What::Clips));
+            list.cut_top(4.0);
+        }
         if on == Tab::Notes && !st.notes.is_empty() && !st.cfg.context.presentation {
             let mut bar = list.cut_top(30.0);
             let label = tr("Clear everything");
@@ -142,8 +152,7 @@ pub fn draw(ui: &mut Ui) {
                 Tab::Notes => ui.empty(list, g::BELL, tr("No notifications"), tr("Enjoy the quiet")),
             }
         } else {
-            let extra = if on == Tab::Stash { 34.0 } else { 0.0 };
-            ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
+            ui.out.body = Some((list, rows as f32 * row_height(on)));
         }
     }
     if h.calendar {
@@ -350,9 +359,6 @@ pub fn body(ui: &mut Ui) {
                     ui.text(&sub, rect(r.x, r.y + 24.0, r.w, 16.0), 11.5, 400, c.dim);
                 }
             }
-            let [more, clear] = a.center(a.w.min(340.0), 28.0).columns(2, 8.0)[..] else { return };
-            ui.button(more, None, tr("Show everything"), Kind::Quiet, Act::Open(What::Clips));
-            ui.button(clear, None, tr("Clear everything"), Kind::Quiet, Act::StashClear);
         }
         Tab::Todo => {
             for (i, t) in st.todos.iter().enumerate() {

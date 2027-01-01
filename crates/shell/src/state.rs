@@ -703,11 +703,22 @@ impl State {
     pub fn draft(&self, f: Field) -> &str {
         self.drafts.get(&f).map_or("", |t| t.text.as_str())
     }
+    /// Text shown in an active search field, including uncommitted IME input.
+    pub fn live_text(&self, f: Field) -> String {
+        if self.field != Some(f) || self.ime.is_empty() || f == Field::WifiPassword {
+            return self.draft(f).to_owned();
+        }
+        let Some(t) = self.drafts.get(&f) else { return self.ime.clone() };
+        let mut text = t.before(t.caret);
+        text += &self.ime;
+        text.extend(t.text.chars().skip(t.caret));
+        text
+    }
     /// Which of the listed clips to begin with: the one copied last. Those kept for good stand above
     /// it. In a search the best is always the first.
     pub fn newest(&self) -> usize {
         let kept = |id: &u64| self.stash.get(*id).is_some_and(|i| i.pinned);
-        self.clips.iter().position(|id| !kept(id)).filter(|_| self.draft(Field::Clips).trim().is_empty()).unwrap_or(0)
+        self.clips.iter().position(|id| !kept(id)).filter(|_| self.live_text(Field::Clips).trim().is_empty()).unwrap_or(0)
     }
     /// The picture for an app or file, or nothing yet; a missing one is asked for.
     pub fn icon(&self, key: &str) -> Option<Rc<Bitmap>> {
@@ -1046,6 +1057,23 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_text_previews_composition_only_in_the_active_non_password_field() {
+        let mut st = State::new(Config::default(), os::util::system_look());
+        st.field = Some(Field::Search);
+        st.ime = "tiếng".into();
+        assert_eq!(st.live_text(Field::Search), "tiếng");
+        let mut text = TextBox::new("à Việt");
+        text.caret = 2;
+        st.drafts.insert(Field::Search, text);
+        assert_eq!(st.live_text(Field::Search), "à tiếngViệt");
+        assert_eq!(st.draft(Field::Search), "à Việt");
+        st.field = Some(Field::WifiPassword);
+        st.drafts.insert(Field::WifiPassword, TextBox::new("test"));
+        assert_eq!(st.live_text(Field::Search), "à Việt");
+        assert_eq!(st.live_text(Field::WifiPassword), "test");
+    }
 
     #[test]
     fn a_partial_sample_preserves_inactive_graphs_and_thresholds() {

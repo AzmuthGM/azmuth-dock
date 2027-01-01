@@ -1,5 +1,29 @@
 # Changes
 
+## 1.4.12 — Live Start search and fullscreen game fixes
+
+### English
+
+- Show Start search results while an input method is still composing text.
+- Better detect fullscreen and borderless games, and keep the dock from covering them.
+- Move the Home stash actions to the top, above the scrolling list.
+
+### Tiếng Việt
+
+- Hiện kết quả tìm kiếm trong Start ngay khi bộ gõ đang soạn chữ, không cần chờ xác nhận.
+- Nhận diện tốt hơn game toàn màn hình và không viền để dock không che giao diện game.
+- Đưa các nút thao tác của Kho lưu trong Home lên trên danh sách cuộn.
+
+### Polski
+
+- Wyniki wyszukiwania w menu Start pojawiają się już podczas składania tekstu przez edytor IME.
+- Lepsze wykrywanie gier pełnoekranowych i bez ramek zapobiega zasłanianiu ich przez dok.
+- Przyciski schowka w panelu głównym znajdują się nad przewijaną listą.
+
+---
+
+[Portable EXE](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.12/azmuth-dock.exe) · [Windows MSI](https://github.com/AzmuthGM/azmuth-dock/releases/download/v1.4.12/Azmuth-Dock-1.4.12-x64.msi)
+
 ## 1.4.11 — Open sound output from the volume icon
 
 ### English

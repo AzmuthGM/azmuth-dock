@@ -580,7 +580,8 @@ fn preview(ui: &mut Ui, w: &Win, r: Rect, closes: bool, player: Option<&Player>)
 }
 
 pub(crate) fn more(st: &State, ctx: Ctx) -> Vec<(String, Act)> {
-    let q = st.draft(Field::FindApp).trim();
+    let live = st.live_text(Field::FindApp);
+    let q = live.trim();
     let mut entries = vec![];
     for t in st.tasks_on(ctx.monitor).into_iter().skip(ctx.apps) {
         entries.push((st.app_name(&t.id), Act::App(t.id)));

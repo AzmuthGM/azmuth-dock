@@ -3,7 +3,7 @@ use super::*;
 use smooth_core::search::fold_str;
 
 pub(crate) fn active(st: &State) -> bool {
-    !st.draft(Field::FindSetting).trim().is_empty()
+    !st.live_text(Field::FindSetting).trim().is_empty()
 }
 
 fn results(query: &str) -> Vec<(Page, &'static str, Option<Island>)> {
@@ -116,7 +116,7 @@ pub(crate) fn first(query: &str) -> Option<Command> {
 }
 
 pub(super) fn rows(l: &mut List) {
-    let hits = results(l.ui.st.draft(Field::FindSetting));
+    let hits = results(&l.ui.st.live_text(Field::FindSetting));
     if hits.is_empty() {
         l.note(tr("No matching settings"));
     }

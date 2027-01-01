@@ -809,8 +809,11 @@ impl Overlay {
         let time = self.carry(st, motion, from, |i| Some(side.shows(i)).filter(|on| *on != was.shows(i)));
         if side == Side::Gone {
             // Gone from the screen altogether, so the system can hand it to the video or the game.
-            self.hide_at = Some(Instant::now() + time + Duration::from_millis(60));
-            if !self.kept_off {
+            if self.kept_off {
+                self.hide_at = None;
+                win::visible(self.show, false);
+            } else {
+                self.hide_at = Some(Instant::now() + time + Duration::from_millis(60));
                 win::raise(self.input);
             }
         } else if was == Side::Gone {

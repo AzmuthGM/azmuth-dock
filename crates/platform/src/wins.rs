@@ -356,7 +356,11 @@ pub fn elevated(pid: u32) -> bool {
     }
 }
 
-fn is_fullscreen_window(class: &str, style: WINDOW_STYLE, zoomed: bool, r: RECT, q: RECT) -> bool {
+fn covers_monitor(r: RECT, screen: RECT, tolerance: i32) -> bool {
+    r.left <= screen.left + tolerance && r.top <= screen.top + tolerance && r.right >= screen.right - tolerance && r.bottom >= screen.bottom - tolerance
+}
+
+fn is_fullscreen_window(class: &str, style: WINDOW_STYLE, zoomed: bool, [raw, visible]: [RECT; 2], screen: RECT, work: RECT, is_game: bool) -> bool {
     if matches!(class, "Progman" | "WorkerW" | "Shell_TrayWnd" | "XamlExplorerHostIslandWindow" | "IslandWindow" | "Windows.UI.Core.CoreWindow" | "ForegroundStaging" | "MultitaskingViewFrame") {
         return false;
     }
@@ -366,14 +370,37 @@ fn is_fullscreen_window(class: &str, style: WINDOW_STYLE, zoomed: bool, r: RECT,
     // screen, but it has taken its frame off.
     let resizable = style.contains(WS_THICKFRAME);
     let maximised = zoomed || style.contains(WS_MAXIMIZE);
+    if is_game && (covers_monitor(visible, screen, 2) || covers_monitor(raw, screen, 2)) {
+        return true;
+    }
+    if !maximised && work != screen && covers_monitor(visible, screen, 0) {
+        return true;
+    }
     if maximised && (resizable || style.contains(WS_CAPTION)) || resizable && !style.contains(WS_POPUP) {
         return false;
     }
-    r.left <= q.left && r.top <= q.top && r.right >= q.right && r.bottom >= q.bottom
+    covers_monitor(raw, screen, 0)
+}
+
+pub fn exe_path(h: isize) -> String {
+    crate::util::process_path(pid(hwnd(h))).unwrap_or_default()
+}
+
+pub fn monitor_of(h: isize) -> Option<isize> {
+    let w = hwnd(h);
+    if h == 0 || !unsafe { IsWindowVisible(w).as_bool() } || cloaked(w) {
+        return None;
+    }
+    let monitor = id_of(unsafe { MonitorFromWindow(w, MONITOR_DEFAULTTONULL) });
+    (monitor != 0).then_some(monitor)
 }
 
 /// The monitor a window covers completely, taskbar area included.
 pub fn fullscreen(h: isize) -> Option<isize> {
+    fullscreen_with(h, &[])
+}
+
+pub fn fullscreen_with(h: isize, extra_games: &[String]) -> Option<isize> {
     unsafe {
         let w = hwnd(h);
         if h == 0 || !IsWindowVisible(w).as_bool() || cloaked(w) {
@@ -395,8 +422,19 @@ pub fn fullscreen(h: isize) -> Option<isize> {
         if !GetMonitorInfoW(m, &mut i).as_bool() {
             return None;
         }
+        // Normal window bounds are not even close to fullscreen; don't look up their owners.
+        if !covers_monitor(r, i.rcMonitor, 2) {
+            return None;
+        }
+        let mut visible = RECT::default();
+        if DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut visible as *mut _ as _, size_of::<RECT>() as u32).is_err() {
+            visible = r;
+        }
+        let class = class(w);
         let style = WINDOW_STYLE(GetWindowLongW(w, GWL_STYLE) as u32);
-        is_fullscreen_window(&class(w), style, IsZoomed(w).as_bool(), r, i.rcMonitor).then_some(m.0 as isize)
+        let zoomed = IsZoomed(w).as_bool();
+        let full = |game| is_fullscreen_window(&class, style, zoomed, [r, visible], i.rcMonitor, i.rcWork, game);
+        (full(false) || full(true) && known_game(&exe_path(h).to_lowercase(), extra_games)).then_some(id_of(m))
     }
 }
 /// Does what is visible of a window reach into this part of a monitor (`left, top, right, bottom`)?
@@ -532,9 +570,27 @@ pub fn likely_game_path(exe: &str) -> bool {
         "\\xboxgames\\",
         "\\minecraft launcher\\",
         "\\battlenet\\",
+        "\\steamlibrary\\",
+        "\\battle.net\\",
+        "\\epic\\",
+        "\\gog\\",
+        "\\hoyoplay\\",
+        "\\genshin impact",
+        "\\honkai",
+        "\\wuthering waves\\",
+        "\\garena\\",
+        "\\roblox\\",
+        "\\vnggames\\",
+        "\\binaries\\win64\\",
     ]
     .iter()
     .any(|root| exe.contains(root))
+        || exe.ends_with("-win64-shipping.exe")
+}
+
+/// `exe` is a full path in small letters.
+pub fn known_game(exe: &str, extra_games: &[String]) -> bool {
+    !exe.is_empty() && (likely_game_path(exe) || extra_games.iter().any(|e| !e.is_empty() && exe.ends_with(&e.to_lowercase())) || listed_game(exe))
 }
 
 /// Windows keeps a list of the games it has seen, for its Game Bar and Game Mode. It knows those that come from no shop
@@ -697,6 +753,10 @@ mod tests {
             r"C:\Program Files\Epic Games\Example\example.exe",
             r"D:\Ubisoft Game Launcher\games\Example\example.exe",
             r"C:\XboxGames\Example\Content\example.exe",
+            r"F:\Epic\Example\example.exe",
+            r"E:\GOG\Example\example.exe",
+            r"E:\Genshin Impact game\GenshinImpact.exe",
+            r"D:\Example\Example-Win64-Shipping.exe",
         ] {
             assert!(likely_game_path(path), "{path}");
         }
@@ -716,14 +776,28 @@ mod tests {
     fn borderless_maximised_windows_are_not_full_screen() {
         let screen = RECT { left: 0, top: 0, right: 2560, bottom: 1600 };
         let over = RECT { left: -7, top: -7, right: 2567, bottom: 1607 };
-        assert!(is_fullscreen_window("Chrome_WidgetWin_1", WS_POPUP, false, screen, screen));
-        assert!(is_fullscreen_window("UnityWndClass", WINDOW_STYLE(0), false, screen, screen));
-        assert!(is_fullscreen_window("Chrome_WidgetWin_1", WS_MAXIMIZE | WS_SYSMENU, true, screen, screen), "a video in a browser that was maximised");
-        assert!(!is_fullscreen_window("Chrome_WidgetWin_1", WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZE, true, over, screen));
-        assert!(!is_fullscreen_window("Chrome_WidgetWin_1", WS_POPUP | WS_THICKFRAME | WS_MAXIMIZE, true, screen, screen));
-        assert!(!is_fullscreen_window("Chrome_WidgetWin_1", WS_THICKFRAME, false, screen, screen));
-        assert!(!is_fullscreen_window("IslandWindow", WS_POPUP, false, screen, screen));
-        assert!(!is_fullscreen_window("Windows.UI.Core.CoreWindow", WS_POPUP, false, screen, screen));
+        let full = |class, style, zoomed, bounds| is_fullscreen_window(class, style, zoomed, [bounds; 2], screen, screen, false);
+        assert!(full("Chrome_WidgetWin_1", WS_POPUP, false, screen));
+        assert!(full("UnityWndClass", WINDOW_STYLE(0), false, screen));
+        assert!(full("Chrome_WidgetWin_1", WS_MAXIMIZE | WS_SYSMENU, true, screen), "a video in a browser that was maximised");
+        assert!(!full("Chrome_WidgetWin_1", WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZE, true, over));
+        assert!(!full("Chrome_WidgetWin_1", WS_POPUP | WS_THICKFRAME | WS_MAXIMIZE, true, screen));
+        assert!(!full("Chrome_WidgetWin_1", WS_THICKFRAME, false, screen));
+        assert!(!full("IslandWindow", WS_POPUP, false, screen));
+        assert!(!full("Windows.UI.Core.CoreWindow", WS_POPUP, false, screen));
+    }
+    #[test]
+    fn borderless_games_can_fill_the_screen_with_frame_styles() {
+        let screen = RECT { left: 0, top: 0, right: 2560, bottom: 1440 };
+        let work = RECT { bottom: 1382, ..screen };
+        let inset = RECT { bottom: 1439, ..screen };
+        let frame = WS_THICKFRAME | WS_CAPTION;
+        for known in [false, true] {
+            assert!(is_fullscreen_window("Game", frame, false, [screen; 2], screen, work, known));
+            assert!(!is_fullscreen_window("Game", frame, false, [work; 2], screen, work, known));
+        }
+        assert!(is_fullscreen_window("Game", frame | WS_MAXIMIZE, true, [inset; 2], screen, work, true));
+        assert!(!is_fullscreen_window("DesktopApp", frame | WS_MAXIMIZE, true, [screen; 2], screen, work, false));
     }
     #[test]
     fn maximized_windows_stop_at_the_bottom_work_area_without_losing_frame_padding() {

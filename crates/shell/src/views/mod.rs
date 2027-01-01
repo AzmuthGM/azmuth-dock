@@ -171,9 +171,9 @@ pub fn key(st: &State, w: &What) -> Key {
         What::Home => ("home".into(), format!("{:?}", st.tab)),
         What::Clips => ("clips".into(), format!("{:?}", st.sort)),
         // The results are chrome, not a list, and the panel changes size: a page change.
-        What::Start => (format!("start{}", st.draft(Field::Search).trim().is_empty()), format!("{:?}", st.start.folder)),
+        What::Start => (format!("start{}", st.live_text(Field::Search).trim().is_empty()), format!("{:?}", st.start.folder)),
         What::Update => (format!("update{:?}", std::mem::discriminant(&st.update.stage)), String::new()),
-        What::Widget(I::Apps) => ("more".into(), st.draft(Field::FindApp).to_owned()),
+        What::Widget(I::Apps) => ("more".into(), st.live_text(Field::FindApp)),
         What::Settings(_) if settings::find::active(st) => ("settings".into(), "find".into()),
         What::Settings(Page::Apps) => ("settings".into(), format!("apps{:?}", st.editing_button)),
         What::Settings(Page::Widgets) => ("settings".into(), format!("widgets{:?}", st.editor.widget)),

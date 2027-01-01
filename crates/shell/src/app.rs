@@ -722,13 +722,13 @@ impl App {
                 }
             }
             Tick::Files => {
-                let q = self.st.draft(Field::Search).trim().to_string();
+                let q = self.st.live_text(Field::Search).trim().to_owned();
                 if self.st.cfg.search.files && q.chars().count() >= 2 {
                     jobs::files(&self.link, q);
                 }
             }
             Tick::Towns => {
-                let q = self.st.draft(Field::Town).trim().to_string();
+                let q = self.st.live_text(Field::Town).trim().to_owned();
                 if q.chars().count() >= 2 {
                     jobs::towns(&self.link, &q);
                 }
@@ -928,9 +928,11 @@ impl App {
         }
         if ACTIVATED.contains(&code) {
             self.activated();
+            let skip_raise = self.game || wins::game_running();
+            let full = wins::fullscreen_with(wins::foreground(), &self.st.cfg.games.exes);
             for s in &self.screens {
-                // A tray app's own popup must be free to appear over Quick settings.
-                if !self.tray_menu.as_ref().is_some_and(|menu| menu.input == s.input) {
+                // A fullscreen app or a tray popup must not be covered by a raise.
+                if !skip_raise && full != Some(s.m.id) && !self.tray_menu.as_ref().is_some_and(|menu| menu.input == s.input) {
                     s.raise();
                 }
             }
@@ -1183,7 +1185,7 @@ impl App {
                 self.dirty |= topic::SEARCH;
             }
             Msg::Files(q, v) => {
-                if st.draft(Field::Search).trim() == q {
+                if st.live_text(Field::Search).trim() == q {
                     st.results.retain(|h| !matches!(h.icon, IconRef::File(_)));
                     st.results.extend(v.iter().map(crate::search::file_hit));
                     crate::search::sort(&mut st.results);
@@ -1578,7 +1580,7 @@ impl App {
         if self.panel() != Some(&What::Start) {
             return;
         }
-        let q = self.st.draft(Field::Search).to_string();
+        let q = self.st.live_text(Field::Search);
         if q.trim().is_empty() {
             return;
         }
@@ -1649,6 +1651,10 @@ impl App {
     /// Step aside on screens where something covers everything; let go of the keys during games.
     pub fn look_around(&mut self) {
         let front = wins::foreground();
+        let extra_games = &self.st.cfg.games.exes;
+        let front_fullscreen = wins::fullscreen_with(front, extra_games);
+        let d3d_game = wins::game_running();
+        let d3d_monitor = if d3d_game { wins::monitor_of(front) } else { None };
         let mut covered: Vec<isize> = vec![];
         let mut maximized = std::collections::HashSet::new();
         self.reached.clear();
@@ -1662,19 +1668,20 @@ impl App {
             if self.st.cfg.context.maximized && top.is_some_and(|hwnd| unsafe { IsZoomed(util::hwnd(hwnd)).as_bool() }) {
                 maximized.insert(s.m.id);
             }
-            if [Some(front), top].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id)) {
+            if front_fullscreen == Some(s.m.id) || d3d_monitor == Some(s.m.id) || top.filter(|h| *h != front).and_then(|h| wins::fullscreen_with(h, extra_games)) == Some(s.m.id) {
                 covered.push(s.m.id);
             }
         }
+        let detected_game = self.st.cfg.games.step_aside
+            && (d3d_game
+                || !covered.is_empty() && front_fullscreen.is_some() && {
+                    let exe = self.st.wins.iter().find(|w| w.hwnd == front && !w.exe.is_empty()).map_or_else(|| wins::exe_path(front).to_lowercase(), |w| w.exe.to_lowercase());
+                    wins::known_game(&exe, extra_games)
+                });
         if self.st.pending_max != maximized {
             self.st.pending_max = maximized;
             self.later(Tick::Maximized, 350);
         }
-        let detected_game = self.st.cfg.games.step_aside && !covered.is_empty() && {
-            let exe = self.st.wins.iter().find(|w| w.hwnd == front).map(|w| w.exe.to_lowercase()).unwrap_or_default();
-            let known = wins::likely_game_path(&exe) || self.st.cfg.games.exes.iter().any(|e| exe.ends_with(&e.to_lowercase())) || wins::listed_game(&exe);
-            wins::fullscreen(front).is_some() && known || wins::game_running()
-        };
         let candidate = self.game_candidate;
         let game = if detected_game == self.game {
             self.game_candidate = None;
@@ -1772,7 +1779,7 @@ impl App {
                 revealed: self.revealed == Some(id),
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
                 middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
-                news: self.st.cfg.bar.home_tile.popups_enabled() && (pointed || shot || self.news(full)),
+                news: !(self.game && full) && self.st.cfg.bar.home_tile.popups_enabled() && (pointed || shot || self.news(full)),
             });
             if s.side != side {
                 let from = self.along(&self.screens[n]);
